@@ -5,10 +5,10 @@ const EXTRACTION = {
   isProjectRequest: true,
   projectType: "website",
   points: [
-    { topic: "deliverable", stance: "included", text: "a website", quote: "modern website" },
-    { topic: "pages", stance: "included", text: "5 pages", quote: "5 pages" },
-    { topic: "feature", stance: "unknown", text: "colours", quote: "Not sure about colours" },
-    { topic: "deadline", stance: "included", text: "done in 2 weeks", quote: "in 2 weeks" },
+    { topic: "deliverable", stance: "included", text: "a website", quote: "modern website", check: "agreed" },
+    { topic: "pages", stance: "included", text: "5 pages", quote: "5 pages", check: "agreed" },
+    { topic: "feature", stance: "unknown", text: "colours", quote: "Not sure about colours", check: "agreed" },
+    { topic: "deadline", stance: "included", text: "done in 2 weeks", quote: "in 2 weeks", check: "agreed" },
   ],
 };
 
@@ -135,4 +135,106 @@ test("nothing is wider than the screen", async ({ page }) => {
     await expect(page.locator(`a[href="${hash}"][aria-current]`)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   }
+});
+
+test("a retry never brings back or overwrites work from another tab", async ({ page, context }) => {
+  await answerWith(page, 502, { error: { code: "ai_failed", message: "The AI could not read this message." } });
+  await review(page);
+  const other = await context.newPage();
+  await other.goto("/");
+
+  // The user adds an answer in the other tab while the AI works.
+  let answer = () => {};
+  const waitForAnswer = async () => {
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.unroute("**/api/review");
+    await page.route("**/api/review", async (route) => {
+      await held;
+      await route.fulfill({ status: 502, json: { requestId: "r", error: { code: "ai_failed", message: "Still no answer." } } });
+    });
+    await page.getByRole("button", { name: "Try the AI again" }).click();
+  };
+  await waitForAnswer();
+  await other.getByRole("button", { name: "Add answer for Deadline" }).click();
+  await other.getByLabel("Your answer").fill("1 March");
+  await other.keyboard.press("Enter");
+  answer();
+  await expect(page.getByRole("main").getByText("Still no answer.")).toBeVisible();
+  await expect(page.getByText("Deadline: 1 March")).toBeVisible();
+
+  // The user deletes everything in the other tab while the AI works.
+  await waitForAnswer();
+  await other.getByRole("button", { name: "New message" }).click();
+  await other.getByRole("button", { name: "Delete and start new" }).click();
+  answer();
+  await expect(page.getByLabel("Paste one message")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("briefready.draft"))).toBeNull();
+});
+
+test("offers a new try when the second check did not run", async ({ page }) => {
+  const points = EXTRACTION.points.map((point) => ({ ...point, check: undefined }));
+  await answerWith(page, 200, { extraction: { ...EXTRACTION, points } });
+  await review(page);
+  await expect(page.getByText("The second check did not finish")).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Confirmed/ })).toContainText("Nothing is confirmed yet");
+  // A failed try says why and keeps the points.
+  await answerWith(page, 429, { error: { code: "rate_limited", message: "You have used all AI reviews for now." } });
+  await page.getByRole("button", { name: "Try the AI again" }).click();
+  await expect(page.getByRole("main").getByText("You have used all AI reviews for now. The second check did not finish")).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Unclear/ })).toContainText("5 pages");
+  await answerWith(page, 200, { extraction: EXTRACTION });
+  await page.getByRole("button", { name: "Try the AI again" }).click();
+  await expect(page.getByRole("region", { name: /^Confirmed/ })).toContainText("5 pages");
+});
+
+test("a reload while waiting saves nothing", async ({ page }) => {
+  await page.route("**/api/review", () => {});
+  await page.goto("/");
+  await page.getByLabel("Paste one message").fill(MESSAGE);
+  await page.getByRole("button", { name: "Review message" }).click();
+  await expect(page.getByRole("heading", { name: "Reading the message" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Paste one message")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("briefready.draft"))).toBeNull();
+});
+
+test("an error page from the host is not called a connection problem", async ({ page }) => {
+  await page.route("**/api/review", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));
+  await review(page);
+  await expect(page.getByRole("main").getByText("The server sent an answer this page cannot read.")).toBeVisible();
+});
+
+test("the example never replaces the user's text, and a long link does not widen the page", async ({ page }) => {
+  await page.goto("/");
+  const text = `Please build https://example.com/${"a".repeat(400)}`;
+  await page.getByLabel("Paste one message").fill(text);
+  await page.getByRole("button", { name: "Use an example" }).click();
+  await expect(page.getByLabel("Paste one message")).toHaveValue(text);
+  await expect(page.getByText("Clear the box first")).toBeVisible();
+  const [content, screen] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  expect(content).toBeLessThanOrEqual(screen!);
+});
+
+test("keyboard users keep their place, and another tab's edit shows in the brief", async ({ page, context }) => {
+  await answerWith(page, 200, { extraction: EXTRACTION });
+  await review(page);
+  await page.getByRole("button", { name: "Mark as unclear: 5 pages" }).press("Enter");
+  await expect(page.getByRole("heading", { name: /^Confirmed/ })).toBeFocused();
+  await page.getByRole("button", { name: "Mark as confirmed: 5 pages" }).press("Enter");
+
+  await page.getByRole("link", { name: "Brief", exact: true }).click();
+  const other = await context.newPage();
+  await other.goto("/#brief");
+  await other.locator("textarea").nth(1).fill("Ten pages");
+  await expect(page.locator("textarea").nth(1)).toHaveValue("Ten pages");
+  await page.getByRole("button", { name: "Remove: Ten pages" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Project brief" })).toBeFocused();
+});
+
+test("a stored draft this page cannot read can be deleted", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.getItem("done") ?? (localStorage.setItem("briefready.draft", "{bad"), sessionStorage.setItem("done", "1")));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Delete it" }).click();
+  await expect(page.getByText("could not be opened")).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem("briefready.draft"))).toBeNull();
 });

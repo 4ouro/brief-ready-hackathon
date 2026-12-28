@@ -19,6 +19,9 @@ const REASON: Record<UnclearPoint["reason"], string> = {
   "not-sure": "The client is unsure about this, or does not have it yet.",
   "unproven-detail": "A detail in this point is not in the client's words.",
   conflict: "The message gives two different answers. Confirm the right one, or ask.",
+  changed: "The client seems to change or take this back later in the message.",
+  "not-agreed": "This may not be something the client asks for in this project.",
+  unchecked: "The second check did not run for this point. Read the client's words and decide.",
   user: "You marked this as unclear.",
 };
 
@@ -56,9 +59,9 @@ function Row({ id, icon: Icon, tone, title, quote, note, selected, onSelect, act
   );
 }
 
-function RowButton({ children, onClick, label }: { children: string; onClick: () => void; label: string }) {
+function RowButton({ children, onClick, label, autoFocus }: { children: string; onClick: () => void; label: string; autoFocus?: boolean }) {
   return (
-    <button type="button" className={`${ui.button} ${ui.quiet} ${styles.itemAction}`} onClick={onClick} aria-label={label}>
+    <button type="button" className={`${ui.button} ${ui.quiet} ${styles.itemAction}`} autoFocus={autoFocus} onClick={onClick} aria-label={label}>
       {children}
     </button>
   );
@@ -67,10 +70,15 @@ function RowButton({ children, onClick, label }: { children: string; onClick: ()
 /** Lets the user write down an answer they already know. */
 function Answer({ decision }: { decision: Decision }) {
   const [open, setOpen] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const cancel = () => {
+    setOpen(false);
+    setCancelled(true);
+  };
   const input = useRef<HTMLInputElement>(null);
   if (!open) {
     return (
-      <RowButton label={`Add answer for ${decision.label}`} onClick={() => setOpen(true)}>Add answer</RowButton>
+      <RowButton autoFocus={cancelled} label={`Add answer for ${decision.label}`} onClick={() => setOpen(true)}>Add answer</RowButton>
     );
   }
   function save(event: FormEvent) {
@@ -81,12 +89,12 @@ function Answer({ decision }: { decision: Decision }) {
     announce(`${decision.label} added to the brief`);
   }
   return (
-    <form className={styles.answer} onSubmit={save} onKeyDown={(event) => event.key === "Escape" && setOpen(false)}>
+    <form className={styles.answer} onSubmit={save} onKeyDown={(event) => event.key === "Escape" && cancel()}>
       <label className={ui.help} htmlFor={`answer-${decision.id}`}>Your answer. It goes into the brief as added by you.</label>
       <input ref={input} id={`answer-${decision.id}`} className={ui.field} maxLength={300} autoComplete="off" autoFocus />
       <div className={styles.row}>
         <button type="submit" className={`${ui.button} ${ui.secondary}`}>Save answer</button>
-        <button type="button" className={`${ui.button} ${ui.quiet}`} onClick={() => setOpen(false)}>Cancel</button>
+        <button type="button" className={`${ui.button} ${ui.quiet}`} onClick={cancel}>Cancel</button>
       </div>
     </form>
   );
@@ -104,6 +112,7 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
     announce(`Marked as ${label}: ${text}`);
   };
   const answers = DECISIONS.filter((decision) => draft.answers[decision.id]);
+  const unchecked = review.unclear.filter((point) => point.reason === "unchecked").length;
   const unclearCount = review.unclear.length + review.mentions.length + review.vagueWords.length;
 
   return (
@@ -126,11 +135,21 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
         </div>
       </div>
 
-      {draft.aiNote && (
+      {draft.aiNote && !draft.extraction && (
         <div className={ui.notice}>
           <Info aria-hidden strokeWidth={1.75} />
           <div>
             {draft.aiNote} Only the basic check ran. It finds vague words and missing details, but it does not confirm anything.
+          </div>
+          {onRetry && <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onRetry}>Try the AI again</button>}
+        </div>
+      )}
+      {unchecked > 0 && (
+        <div className={ui.notice}>
+          <Info aria-hidden strokeWidth={1.75} />
+          <div>
+            {draft.aiNote} The second check did not finish, so {unchecked === 1 ? "one point is" : `${unchecked} points are`} not confirmed. Decide yourself, or try again.
+            A new try replaces the points and your changes to them. Answers and lines you added stay.
           </div>
           {onRetry && <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onRetry}>Try the AI again</button>}
         </div>

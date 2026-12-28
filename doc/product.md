@@ -21,7 +21,7 @@ Paste one client message. See what the client confirmed, what is unclear and wha
 Every confirmed line carries the client's own words, and code checks those words against the message. The AI cannot confirm anything by itself.
 
 ## Capabilities and Constraints
-- No accounts. Nothing is stored on a server. A draft stays on the device.
+- No accounts. A draft stays on the device. The server can store a project only when a database is set, and no screen offers that yet.
 - Works with the AI off.
 - Terms: Confirmed, Unclear, Missing, Quiet guess, To be confirmed.
 - Not a marketplace and not a chatbot.

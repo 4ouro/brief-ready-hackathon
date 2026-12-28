@@ -12,6 +12,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run --config tests/vitest.config.mts",
+    "test:ai": "vitest run --mode ai --config tests/vitest.config.mts tests/ai.test.ts",
     "test:e2e": "playwright test --config tests/playwright.config.ts"
   },
   "dependencies": {

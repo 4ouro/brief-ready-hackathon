@@ -1,7 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { DraftSchema, type Draft, type SavedProject } from "@/lib/draft";
-import { maskContacts } from "@/lib/rules/mask";
 import * as repo from "@/server/project-repo";
 
 const KEEP_MS = 30 * 24 * 60 * 60_000;
@@ -13,9 +12,7 @@ const idOf = (secret: string) => createHash("sha256").update(secret).digest("hex
 export async function saveProject(draft: Draft): Promise<{ secret: string; expiresAt: string }> {
   const secret = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + KEEP_MS);
-  // The browser has already masked the message. It is repeated for callers that did not.
-  const masked = { ...draft, message: maskContacts(draft.message) };
-  await repo.insertProject({ _id: idOf(secret), draft: JSON.stringify(masked), expiresAt });
+  await repo.insertProject({ _id: idOf(secret), draft: JSON.stringify(draft), expiresAt });
   return { secret, expiresAt: expiresAt.toISOString() };
 }
 

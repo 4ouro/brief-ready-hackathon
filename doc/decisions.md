@@ -58,3 +58,13 @@ There are no accounts, so whoever has the secret can open or delete the project.
 
 ## 17. AI and design files live in `doc/`, not in the root
 `.claude/CLAUDE.md` is one line that loads `doc/agents.md`. Next.js is told not to create `AGENTS.md` again, which also turns off its upgrade reminders. Tools that only read a root `AGENTS.md`, such as Codex, will not find the rules by themselves.
+
+## 18. A second AI checks every point before it is Confirmed (2026-12-29)
+A real quote does not prove the meaning. "We don't need a shop" holds the words "need a shop". Code catches the common cases, and a second model reads the rest.
+Always Sonnet, with its own instructions, and it only sees the points that passed the rules. It can lower a point and never raise one, so an attack must fool both models and the code.
+**What we measured** on 24 made-up messages with the real AI: wrongly confirmed went from 2 to 0 in each of five runs, missed points from 2 of 35 to 0 or 1. All 17 planted mistakes with real quotes were caught. A review takes about 2.7 seconds and costs about $0.001.
+**What it costs us:** some clear points become a question. That is the safe direction.
+Run it again with `npm run test:ai` after any change to the prompts or models.
+
+## 19. A line removed from the brief goes back to Unclear
+It used to vanish from the brief and from the questions, while the review still said Confirmed. Removing a line now sets the same label as "Mark unclear", so there is one place that holds this fact.

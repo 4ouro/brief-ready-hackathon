@@ -36,12 +36,16 @@ const PATTERN = new RegExp(
   "giu",
 );
 
+/** Polite or fixed phrases in which the word is not about the project. */
+const NOT_ABOUT_WORK = /^(?:many thanks|quick (?:question|call|chat|note)|nice (?:day|week|weekend|evening|to (?:meet|e-meet|hear))|fast[ -]food)\b/i;
+
 export type VagueWord = { word: string; kind: VagueKind; spans: Span[] };
 
 /** Every vague word in the text, once each, with all the places it appears. */
 export function findVagueWords(text: string): VagueWord[] {
   const found = new Map<string, VagueWord>();
   for (const match of text.matchAll(PATTERN)) {
+    if (NOT_ABOUT_WORK.test(text.slice(match.index, match.index + 20))) continue;
     const word = plain(match[0]);
     const span = { start: match.index, end: match.index + match[0].length };
     const known = found.get(word);

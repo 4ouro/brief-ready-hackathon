@@ -1,6 +1,5 @@
-import { APIConnectionTimeoutError } from "@anthropic-ai/sdk";
+import { APIConnectionTimeoutError, APIUserAbortError } from "@anthropic-ai/sdk";
 import { MAX_MESSAGE_LENGTH, MIN_MESSAGE_LENGTH, ReviewRequestSchema } from "@/lib/contract";
-import { maskContacts } from "@/lib/rules/mask";
 import { readConfig } from "@/server/config";
 import { extractPoints } from "@/server/extract";
 import { isJson, isOtherSite, NO_STORE, parseJson, readBody, refuser } from "@/server/http";
@@ -10,7 +9,7 @@ import { log } from "@/server/log";
 export const runtime = "nodejs";
 
 /** Amplify stops a request after 60 seconds. This leaves room to send a proper answer. */
-const DEADLINE_MS = 40_000;
+const DEADLINE_MS = 50_000;
 /** Room for the longest message, even when every character needs six bytes in JSON. */
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -40,8 +39,7 @@ export async function POST(request: Request): Promise<Response> {
     return refuse(429, limit.reason, message, { "Retry-After": String(limit.retryAfterSeconds) });
   }
 
-  // The browser has already done this. It is repeated for callers that did not.
-  const message = maskContacts(parsed.data.message);
+  const { message } = parsed.data;
   const startedAt = Date.now();
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(DEADLINE_MS)]);
   try {
@@ -50,7 +48,8 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ requestId, extraction }, { headers: NO_STORE });
   } catch (error) {
     // The cause was logged in extractPoints.
-    const timedOut = signal.aborted || (error instanceof Error && error.cause instanceof APIConnectionTimeoutError);
+    const cause = error instanceof Error ? error.cause : undefined;
+    const timedOut = signal.aborted || cause instanceof APIConnectionTimeoutError || cause instanceof APIUserAbortError;
     return timedOut
       ? refuse(504, "ai_timeout", "The AI took too long to answer.")
       : refuse(502, "ai_failed", "The AI could not read this message.");

@@ -1,18 +1,23 @@
 # To do
 
 ## Needs the owner
-- [ ] Write `settleNegation` in `src/lib/rules/verify.ts` (marked `TODO(human)`)
+- [x] `settleNegation` in `src/lib/rules/verify.ts`
 - [x] Anthropic API key in `.env`, with `AI_MODE=on`
 - [ ] Check whether the competition allows code written before the build window
 
 ## Next
-- [ ] Run real reviews with a key. Check speed, cost, and that `cacheRead` in the logs is above 0
-- [ ] Test set of 30 requests with marked answers, and the share of invented facts (target under 2%)
+- [x] Run real reviews with a key: about 2.7 seconds and $0.001 each, caching works
+- [ ] Add real client messages to `tests/ai-cases.ts`. The 24 there are made up
+- [ ] Very long messages: more than 80 points, or a quote over 600 characters, still rejects the whole AI answer
+- [ ] Two different budgets in one message are only caught by the second AI, not by code
+- [ ] A reload while the AI works loses the pasted message
+- [ ] Some ordinary requests near a "no" or an "if" become questions. Measure how often with real messages, then loosen `verify.ts`
 - [ ] Let Haiku reword questions to fit the project
 
 ## Before a public launch
 - [ ] Shared rate limit in MongoDB (decision 11)
 - [ ] Confirm which `x-forwarded-for` entry Amplify sets, see `src/server/limit.ts`
+- [ ] Check that Amplify cuts off a request body that never finishes. Our code waits for Node's own limit
 - [ ] Spend limit and alert in the Claude Console
 - [ ] Ask Anthropic for zero data retention. Without it, the page must keep saying that messages can be kept for a time
 - [ ] Secret scan and `npm audit` in CI

@@ -61,6 +61,8 @@ describe("without a database", () => {
       [call({ draft: DRAFT }, { "content-type": "text/plain" }), 415],
       [call({ draft: DRAFT }, { "sec-fetch-site": "cross-site" }), 403],
       [call({ draft: { ...DRAFT, message: "x".repeat(300_000) } }), 413],
+      [call({ draft: { ...DRAFT, message: "x".repeat(200_000) } }), 400],
+      [call({ draft: { ...DRAFT, message: "\u0001" } }), 400],
     ];
     for (const [request, status] of cases) expect((await route.POST(request)).status).toBe(status);
     for (const secret of ["", "short", "a".repeat(42) + "$"]) expect((await route.GET(withSecret(secret))).status).toBe(404);

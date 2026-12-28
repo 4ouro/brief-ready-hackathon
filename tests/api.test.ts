@@ -9,12 +9,23 @@ import { MAX_PER_DAY, MAX_PER_WINDOW, takeReview } from "@/server/limit";
 type Call = { url: string; headers: IncomingHttpHeaders; body: Record<string, unknown> };
 const calls: Call[] = [];
 let answers: ((response: ServerResponse) => void)[] = [];
+/** Requests for the second check, and how it answers. It agrees with everything unless a test says otherwise. */
+const checks: Call[] = [];
+type Verdicts = { point: number; verdict: string }[];
+const verdicts = (change: (all: Verdicts) => unknown) => (response: ServerResponse) => {
+  const { notes } = JSON.parse(messageOf(checks.at(-1)!)) as { notes: { point: number }[] };
+  says(JSON.stringify({ verdicts: change(notes.map(({ point }) => ({ point, verdict: "agreed" }))) }))(response);
+};
+const messageOf = (call: Call) => (call.body.messages as { content: string }[])[0]!.content;
+let checker: (response: ServerResponse) => void;
 const server = createServer((request, response) => {
   let raw = "";
   request.on("data", (chunk) => (raw += chunk));
   request.on("end", () => {
-    calls.push({ url: decodeURIComponent(request.url!), headers: request.headers, body: JSON.parse(raw) });
-    answers.shift()!(response);
+    const call: Call = { url: decodeURIComponent(request.url!), headers: request.headers, body: JSON.parse(raw) };
+    const isCheck = (call.body.system as { text: string }[])[0]!.text.startsWith("You check notes");
+    (isCheck ? checks : calls).push(call);
+    (isCheck ? checker : answers.shift()!)(response);
   });
 });
 
@@ -57,6 +68,8 @@ beforeEach(() => {
   vi.stubEnv("AI_MODE", "on");
   vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
   calls.length = 0;
+  checks.length = 0;
+  checker = verdicts((all) => all);
   logs.length = 0;
   answers = [];
   visitor++;
@@ -116,6 +129,57 @@ it.each([
   const response = await post({ message: MESSAGE });
   expect(response.status).toBe(200);
   expect(calls.map((call) => /haiku|sonnet/.exec(String(call.body.model))![0])).toEqual(["haiku", "sonnet"]);
+});
+
+it("sends only points that passed the rules to a second model, with the whole message", async () => {
+  answers = [points({}, { text: "a modern website" }, { quote: "a website for", text: "9 websites" }), points({}, { text: "a modern website" })];
+  await post({ message: MESSAGE });
+  expect(checks).toHaveLength(1);
+  expect(checks[0]!.body.model).toBe("claude-sonnet-5-6");
+  expect(JSON.parse(messageOf(checks[0]!))).toEqual({
+    message: MESSAGE, notes: [{ point: 0, heading: "deliverable", claim: "a website", words: "a website" }],
+  });
+});
+
+it.each<[string, (response: ServerResponse) => void, string]>([
+  ["rejects it", verdicts((all) => all.map((item) => ({ ...item, verdict: "adds" }))), "unproven-detail"],
+  ["skips it", verdicts(() => []), "unchecked"],
+  ["answers about another point", verdicts(() => [{ point: 7, verdict: "agreed" }]), "unchecked"],
+  ["gives two different verdicts", verdicts((all) => [...all, { point: 0, verdict: "open" }]), "unchecked"],
+  ["uses a verdict we do not know", verdicts(() => [{ point: 0, verdict: "fine" }]), "unchecked"],
+  ["refuses", says("", "refusal"), "unchecked"],
+  ["fails", fails(403), "unchecked"],
+])("does not confirm a point when the second model %s", async (_, answer, reason) => {
+  answers = [points({})];
+  checker = answer;
+  const response = await post({ message: MESSAGE });
+  expect(response.status).toBe(200);
+  const { extraction } = ReviewSuccessSchema.parse(await response.json());
+  expect(buildReview(MESSAGE, extraction)).toMatchObject({ confirmed: [], unclear: [{ reason }] });
+  expect(logs.join()).not.toContain("secret-bakery");
+});
+
+it("leaves time for the second model when Sonnet is slow after a weak answer", async () => {
+  const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+  const clock = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => realTimeout(ms / 100));
+  answers = [points({}, { quote: "not in the message" }), () => {}];
+  const { extraction } = ReviewSuccessSchema.parse(await (await post({ message: MESSAGE })).json());
+  clock.mockRestore();
+  expect(checks).toHaveLength(1);
+  expect(buildReview(MESSAGE, extraction).confirmed).toHaveLength(1);
+});
+
+it("checks the length after hidden parts are removed", async () => {
+  expect((await post({ message: "\u0001".repeat(12) })).status).toBe(400);
+  expect((await post({ message: "a".repeat(30_000) })).status).toBe(400);
+  expect(calls).toHaveLength(0);
+});
+
+it("ignores a first model that says its own points are checked", async () => {
+  answers = [says(JSON.stringify({ isProjectRequest: true, projectType: "website", points: [{ topic: "deliverable", stance: "included", text: "a website", quote: "a website", check: "agreed" }] }))];
+  checker = fails(403);
+  const { extraction } = ReviewSuccessSchema.parse(await (await post({ message: MESSAGE })).json());
+  expect(buildReview(MESSAGE, extraction).confirmed).toEqual([]);
 });
 
 it("sends long messages straight to Sonnet", async () => {

@@ -1,38 +1,46 @@
 import "server-only";
 import Anthropic, { APIError } from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { ExtractionSchema, type Extraction } from "@/lib/contract";
-import { needsStrongerModel } from "@/lib/rules/review";
+import type { z } from "zod";
+import { AiAnswerSchema, AiCheckSchema, type Extraction } from "@/lib/contract";
+import { judgeAnswer } from "@/lib/rules/review";
 import { log } from "./log";
-import { INSTRUCTIONS } from "./prompt";
+import { CHECK_INSTRUCTIONS, INSTRUCTIONS } from "./prompt";
 
 const HAIKU = { id: "claude-haiku-5-5", effort: "low", timeoutMs: 12_000, retries: 0 } as const;
 const SONNET = { id: "claude-sonnet-5-6", effort: "medium", timeoutMs: 30_000, retries: 1 } as const;
-type Model = typeof HAIKU | typeof SONNET;
+/** The second look. Always Sonnet, so Haiku never judges its own work. */
+const CHECKER = { id: "claude-sonnet-5-6", effort: "low", timeoutMs: 12_000, retries: 1 } as const;
+type Model = typeof HAIKU | typeof SONNET | typeof CHECKER;
 
 /** Longer messages go straight to Sonnet. */
 const HAIKU_MAX_CHARS = 2_500;
 const MAX_OUTPUT_TOKENS = 12_000;
+/** Reading must end by now, so that enough of the route's 50 seconds is left for the second look. */
+const READ_MS = 36_000;
 
-const OUTPUT_FORMAT = zodOutputFormat(ExtractionSchema);
+const EXTRACT = { step: "extract", system: INSTRUCTIONS, schema: AiAnswerSchema, format: zodOutputFormat(AiAnswerSchema) };
+const CHECK = { step: "check", system: CHECK_INSTRUCTIONS, schema: AiCheckSchema, format: zodOutputFormat(AiCheckSchema) };
+type Task<T> = { step: string; system: string; schema: z.ZodType<T>; format: ReturnType<typeof zodOutputFormat> };
 
 let client: Anthropic | undefined;
 
-async function ask(client: Anthropic, model: Model, message: string, requestId: string, signal: AbortSignal): Promise<Extraction> {
+async function ask<T>(client: Anthropic, task: Task<T>, model: Model, content: string, requestId: string, signal: AbortSignal): Promise<T> {
   const startedAt = Date.now();
   // create() and not parse(): the error text of parse() can contain the client's words.
   const response = await client.messages.create(
     {
       model: model.id,
       max_tokens: MAX_OUTPUT_TOKENS,
-      system: [{ type: "text", text: INSTRUCTIONS, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: message }],
-      output_config: { effort: model.effort, format: { type: OUTPUT_FORMAT.type, schema: OUTPUT_FORMAT.schema } },
+      system: [{ type: "text", text: task.system, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content }],
+      output_config: { effort: model.effort, format: { type: task.format.type, schema: task.format.schema } },
     },
     { timeout: model.timeoutMs, maxRetries: model.retries, signal },
   );
   log("info", "ai_answer", {
     requestId,
+    step: task.step,
     model: model.id,
     ms: Date.now() - startedAt,
     stopReason: response.stop_reason ?? undefined,
@@ -51,7 +59,7 @@ async function ask(client: Anthropic, model: Model, message: string, requestId: 
     // The original error quotes the text, so it is left out on purpose.
     throw new Error(`The AI's answer is not valid JSON (${text.length} characters)`);
   }
-  const result = ExtractionSchema.safeParse(json);
+  const result = task.schema.safeParse(json);
   if (!result.success) {
     throw new Error(`The AI's answer has the wrong shape: ${result.error.issues.slice(0, 5).map((issue) => `${issue.path.join(".")} ${issue.code}`).join(", ")}`);
   }
@@ -71,28 +79,57 @@ function describe(error: unknown) {
 }
 
 /**
- * Asks the AI for the client's points. Sonnet is asked when the message is long, when Haiku fails,
+ * Lets a second AI look for mistakes in the points that passed the rules. It can only keep points out of Confirmed.
+ * When it fails or skips a point, that point has no `check` and shows as Unclear.
+ */
+export async function checkPoints(message: string, extraction: Extraction, apiKey: string, requestId: string, signal: AbortSignal): Promise<Extraction> {
+  const { toCheck } = judgeAnswer(message, extraction);
+  if (toCheck.length === 0) return extraction;
+  client ??= new Anthropic({ apiKey });
+  const notes = toCheck.map((index) => {
+    const { topic, stance, text, quote } = extraction.points[index]!;
+    return { point: index, heading: topic, claim: stance === "excluded" ? `Not included: ${text}` : text, words: quote };
+  });
+  try {
+    const { verdicts } = await ask(client, CHECK, CHECKER, JSON.stringify({ message, notes }), requestId, signal);
+    const points = extraction.points.map((point, index) => {
+      const own = toCheck.includes(index) ? verdicts.filter((verdict) => verdict.point === index) : [];
+      // Two different verdicts for one point are no verdict.
+      return own.length > 0 && own.every(({ verdict }) => verdict === own[0]!.verdict) ? { ...point, check: own[0]!.verdict } : point;
+    });
+    const count = (wanted: boolean) => points.filter(({ check }) => check && (check === "agreed") === wanted).length;
+    log("info", "ai_double_checked", { requestId, asked: toCheck.length, agreed: count(true), rejected: count(false) });
+    return { ...extraction, points };
+  } catch (error) {
+    log("error", "ai_check_failed", { requestId, asked: toCheck.length, ...describe(error) });
+    return extraction;
+  }
+}
+
+/**
+ * Asks the AI for the client's points, then has them checked. Sonnet is asked when the message is long, when Haiku fails,
  * or when Haiku's answer breaks a rule. Throws only when no model gave a readable answer.
  */
 export async function extractPoints(message: string, apiKey: string, requestId: string, signal: AbortSignal): Promise<Extraction> {
   client ??= new Anthropic({ apiKey });
+  const readSignal = AbortSignal.any([signal, AbortSignal.timeout(READ_MS)]);
   const models: Model[] = message.length > HAIKU_MAX_CHARS ? [SONNET] : [HAIKU, SONNET];
   let usable: Extraction | null = null;
   let lastError: unknown;
 
   for (const model of models) {
     try {
-      const extraction = await ask(client, model, message, requestId, signal);
-      const weak = needsStrongerModel(message, extraction);
+      const extraction = await ask(client, EXTRACT, model, message, requestId, readSignal);
+      const { weak } = judgeAnswer(message, extraction);
       log("info", "ai_checked", { requestId, model: model.id, points: extraction.points.length, weak });
       usable = extraction;
       if (!weak) break;
     } catch (error) {
       lastError = error;
       log("error", "ai_failed", { requestId, model: model.id, ...describe(error) });
-      if (signal.aborted) break;
+      if (readSignal.aborted) break;
     }
   }
-  if (usable) return usable;
+  if (usable) return checkPoints(message, usable, apiKey, requestId, signal);
   throw new Error("No AI model gave a usable answer", { cause: lastError });
 }

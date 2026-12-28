@@ -4,11 +4,11 @@ import { CircleHelp, Info, Moon, Plus, Sun } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { newDraft, type Draft } from "@/lib/draft";
 import { requestReview } from "./request-review";
-import { maskContacts } from "@/lib/rules/mask";
+import { maskPrivate } from "@/lib/rules/mask";
 import { buildReview } from "@/lib/rules/review";
 import { announce } from "./announce";
 import { BriefView } from "./brief-view";
-import { saveDraft, useDraft } from "./draft-store";
+import { saveDraft, updateDraft, useDraft } from "./draft-store";
 import { PasteView } from "./paste-view";
 import { QuestionsView } from "./questions-view";
 import { RequestCard } from "./request-card";
@@ -92,7 +92,7 @@ function Waiting({ message, onCancel }: { message: string; onCancel: () => void 
 }
 
 export function Workspace({ aiOn }: { aiOn: boolean }) {
-  const { draft, problem } = useDraft();
+  const { draft, problem, unreadable } = useDraft();
   const view = useView();
   const [waiting, setWaiting] = useState<string | null>(null);
   const [startText, setStartText] = useState("");
@@ -108,11 +108,35 @@ export function Workspace({ aiOn }: { aiOn: boolean }) {
     window.scrollTo(0, 0);
     document.getElementById(screen === "paste" ? "message" : "view-title")?.focus({ preventScroll: true });
   }, [screen]);
-  useEffect(() => () => running.current?.abort(), []);
+  useEffect(() => {
+    const events = new AbortController();
+    // Leaving the page counts as Cancel. Without this a reload would save a false "no connection" result.
+    // Chrome stops the request before "pagehide", and phones may not send "beforeunload", so both are needed.
+    for (const leaving of ["beforeunload", "pagehide"]) {
+      window.addEventListener(leaving, () => running.current?.abort(), { signal: events.signal });
+    }
+    // A button can remove itself, for example "Mark unclear". Keyboard users then continue at the heading of its card.
+    const keepPlace = ({ target }: Event) => {
+      const card = (target as Element).closest?.("section[aria-labelledby]");
+      setTimeout(() => {
+        if (document.activeElement !== document.body || (target as Element).isConnected) return;
+        card?.querySelector("h2")?.focus({ preventScroll: true });
+      });
+    };
+    document.addEventListener("click", keepPlace, { capture: true, signal: events.signal });
+    document.addEventListener("keydown", keepPlace, { capture: true, signal: events.signal });
+    return () => {
+      events.abort();
+      running.current?.abort();
+    };
+  }, []);
 
-  /** `keep` is the draft to improve, so trying the AI again does not lose the user's own answers. */
-  async function review(text: string, useAi: boolean, keep?: Draft) {
-    const message = maskContacts(text.trim());
+  /**
+   * `retried` is the draft to improve. The user can change or delete it in another tab while the AI works,
+   * so the answer goes into the newest draft, and only when its message and points are still the same.
+   */
+  async function review(text: string, useAi: boolean, retried?: Draft) {
+    const message = maskPrivate(text.trim());
     if (!useAi) {
       saveDraft(newDraft(message, null, aiOn ? "You chose to check without the AI." : "The AI is off."));
       return;
@@ -124,8 +148,17 @@ export function Workspace({ aiOn }: { aiOn: boolean }) {
     setWaiting(message);
     try {
       const { extraction, problem: aiProblem } = await requestReview(message, controller.signal);
-      saveDraft(keep ? { ...keep, extraction, aiNote: aiProblem } : newDraft(message, extraction, aiProblem));
-      announce(extraction ? "The review is ready" : "The AI could not be used. The basic check is ready.");
+      if (!retried) saveDraft(newDraft(message, extraction, aiProblem));
+      else {
+        updateDraft((current) => {
+          const same = current.message === retried.message && JSON.stringify(current.extraction) === JSON.stringify(retried.extraction);
+          if (!same) return current;
+          if (!extraction) return { ...current, aiNote: aiProblem };
+          // Labels and edits belong to the old points by position, so they cannot be kept for the new ones.
+          return { ...current, extraction, aiNote: null, labels: {}, edits: {} };
+        });
+      }
+      announce(extraction ? "The review is ready" : `${aiProblem} ${retried?.extraction ? "Your points are unchanged." : "The basic check is ready."}`);
     } catch (error) {
       // Cancelled. If a newer review has started, it owns the screen now.
       if (!controller.signal.aborted) throw error;
@@ -165,7 +198,13 @@ export function Workspace({ aiOn }: { aiOn: boolean }) {
       </header>
       {problem && (
         <div className={`${styles.main} ${styles.problem}`}>
-          <div className={ui.notice} role="alert"><Info aria-hidden strokeWidth={1.75} /><div>{problem}</div></div>
+          <div className={ui.notice} role="alert"><Info aria-hidden strokeWidth={1.75} /><div>{problem}</div>
+            {unreadable && <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => {
+                  saveDraft(null);
+                  document.getElementById("message")?.focus();
+                }}
+              >Delete it</button>}
+          </div>
         </div>
       )}
       {waiting !== null ? (

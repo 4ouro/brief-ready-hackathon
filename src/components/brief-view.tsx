@@ -14,6 +14,12 @@ import styles from "./workspace.module.css";
 
 function Line({ line, section }: { line: BriefLine; section: Section }) {
   const [text, setText] = useState(line.text);
+  // Shows a change made elsewhere, such as in another tab. Spaces the user is still typing are left alone.
+  const [saved, setSaved] = useState(line.text);
+  if (saved !== line.text) {
+    setSaved(line.text);
+    if (text.trim() !== line.text) setText(line.text);
+  }
   const remove = () => updateDraft((draft) => editLine(draft, line.id, ""));
   const source =
     line.from === "edited" ? "Edited by you." : line.from === "you" ? (line.quote ? "Confirmed by you." : "Added by you.") : "";
@@ -25,6 +31,8 @@ function Line({ line, section }: { line: BriefLine; section: Section }) {
         maxLength={1000}
         value={text}
         aria-label={`${SECTION_TITLE[section]}, line`}
+        // A line is one line. An Enter that picks a word on a Chinese or Japanese keyboard still works.
+        onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && event.preventDefault()}
         onChange={(event) => {
           const next = event.target.value;
           setText(next);
@@ -49,9 +57,11 @@ function Line({ line, section }: { line: BriefLine; section: Section }) {
 
 function AddLine({ section }: { section: Section }) {
   const [text, setText] = useState<string | null>(null);
+  // After adding or cancelling, the keyboard is back on this button.
+  const [used, setUsed] = useState(false);
   if (text === null) {
     return (
-      <button type="button" className={`${ui.button} ${ui.quiet}`} onClick={() => setText("")} aria-label={`Add a line to ${SECTION_TITLE[section]}`}>
+      <button type="button" className={`${ui.button} ${ui.quiet}`} autoFocus={used} onClick={() => { setText(""); setUsed(true); }} aria-label={`Add a line to ${SECTION_TITLE[section]}`}>
         <Plus aria-hidden strokeWidth={1.75} /> Add a line
       </button>
     );

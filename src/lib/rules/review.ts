@@ -2,7 +2,7 @@ import type { Extraction, Topic } from "@/lib/contract";
 import { DECISIONS, EFFECTS, guessProjectType, type Decision, type DecisionId, type Effect, type ProjectType } from "./decisions";
 import { sentenceAround, type Span } from "./text";
 import { findVagueWords, type VagueKind, type VagueWord } from "./vague";
-import { checkPoint, valuesIn, type UnclearReason } from "./verify";
+import { checkPoint, REASON_OF_CHECK, valuesIn, type UnclearReason } from "./verify";
 
 export type Point = {
   id: string;
@@ -48,18 +48,22 @@ export type Review = {
 /** Decisions with one right value. Two different values cannot both be true. */
 const SINGLE_VALUE = new Set<Topic>(["pages", "deadline", "revisions"]);
 
+const sameThing = (text: string) => text.toLowerCase().replace(/^(?:an?|the)\s+/, "");
+
 function contradict(a: Point, b: Point): boolean {
+  if (a.excluded !== b.excluded && sameThing(a.text) === sameThing(b.text)) return true;
   if (a.topic !== b.topic) return false;
   if (a.topic === "accounts") return a.excluded !== b.excluded;
   if (!SINGLE_VALUE.has(a.topic) || a.excluded || b.excluded) return false;
   const [first, second] = [valuesIn(a.quote), valuesIn(b.quote)];
-  return first.size > 0 && second.size > 0 && first.isDisjointFrom(second);
+  return !first.isSubsetOf(second) && !second.isSubsetOf(first);
 }
 
-/** Runs the rules on each point, applies the user's labels, then takes out contradictions. */
+/** Runs the rules on each point, applies the user's labels, then takes out contradictions and points the second AI doubts. */
 function sortPoints(message: string, extraction: Extraction | null, labels: Choices["labels"]) {
   const confirmed: Point[] = [];
   const unclear: UnclearPoint[] = [];
+  const doubts = new Map<Point, UnclearReason>();
   const seen = new Set<string>();
   let droppedCount = 0;
 
@@ -69,7 +73,7 @@ function sortPoints(message: string, extraction: Extraction | null, labels: Choi
       droppedCount++;
       return;
     }
-    const key = `${raw.topic}|${raw.text.toLowerCase()}`;
+    const key = `${raw.topic}|${raw.stance}|${raw.text.toLowerCase()}`;
     if (seen.has(key)) return;
     seen.add(key);
 
@@ -84,17 +88,26 @@ function sortPoints(message: string, extraction: Extraction | null, labels: Choi
       excluded: verdict.status === "excluded" || (verdict.status === "unclear" && raw.stance === "excluded"),
       labelledByUser: label !== undefined,
     };
+    const doubt = raw.check ? REASON_OF_CHECK[raw.check] : "unchecked";
+    if (doubt && !label) doubts.set(point, doubt);
     if (label === "confirmed" || (label === undefined && verdict.status !== "unclear")) confirmed.push(point);
     else unclear.push({ ...point, reason: label === "unclear" || verdict.status !== "unclear" ? "user" : verdict.reason });
   });
 
+  // Doubtful points still count here, so a contradiction is never settled by the AI dropping one side.
   // A point the user confirmed stays. That is how the user settles a contradiction.
+  const others = [...confirmed, ...unclear.filter((point) => !point.labelledByUser)];
   const conflicting = confirmed.filter(
-    (point) => !point.labelledByUser && confirmed.some((other) => other !== point && contradict(point, other)),
+    (point) => !point.labelledByUser && others.some((other) => other !== point && contradict(point, other)),
   );
+  const doubtful = confirmed.filter((point) => doubts.has(point) && !conflicting.includes(point));
   return {
-    confirmed: confirmed.filter((point) => !conflicting.includes(point)),
-    unclear: [...unclear, ...conflicting.map((point) => ({ ...point, reason: "conflict" as const }))],
+    confirmed: confirmed.filter((point) => !conflicting.includes(point) && !doubts.has(point)),
+    unclear: [
+      ...unclear,
+      ...doubtful.map((point) => ({ ...point, reason: doubts.get(point)! })),
+      ...conflicting.map((point) => ({ ...point, reason: "conflict" as const })),
+    ],
     droppedCount,
   };
 }
@@ -141,13 +154,14 @@ export function buildReview(message: string, extraction: Extraction | null, choi
   }
 
   // Unclear points that no checklist question covers. Vague ones are left to the questions about words.
-  const loosePoints = unclear.filter((point) => point.reason !== "vague" && !open.some((decision) => decision.id === point.topic));
+  // Points that are not part of the project are not asked: they can be a joke or an order to the AI.
+  const loosePoints = unclear.filter((point) => point.reason !== "vague" && point.reason !== "not-agreed" && !open.some((decision) => decision.id === point.topic));
   const questions: Question[] = [
     ...open.map(({ id, effect, question }) => ({ id, effect, text: question })),
     ...loosePoints.map((point) => ({
       id: point.id,
       effect: point.topic === "budget" ? ("price" as const) : ("scope" as const),
-      text: `You wrote "${point.quote}". Can you tell me more about this?`,
+      text: `You wrote "${point.quote.replace(/\s+/g, " ")}". Can you tell me more about this?`,
     })),
     ...wordQuestions(vagueWords),
   ].sort((a, b) => EFFECTS.indexOf(a.effect) - EFFECTS.indexOf(b.effect));
@@ -167,8 +181,16 @@ export function buildReview(message: string, extraction: Extraction | null, choi
   };
 }
 
-/** True when the AI's answer broke a rule that a better answer would not, or the message contradicts itself. */
-export function needsStrongerModel(message: string, extraction: Extraction): boolean {
-  const { droppedCount, unclear } = buildReview(message, extraction);
-  return droppedCount > 0 || unclear.some((point) => point.reason === "unproven-detail" || point.reason === "conflict");
+/**
+ * Judges the first AI's answer by the rules alone.
+ * `weak`: it broke a rule that a better answer would not, or the message contradicts itself.
+ * `toCheck`: the points that passed, as positions in the answer. Only these are worth a second look.
+ */
+export function judgeAnswer(message: string, answer: Extraction): { weak: boolean; toCheck: number[] } {
+  const asIfAgreed = { ...answer, points: answer.points.map((point) => ({ ...point, check: "agreed" as const })) };
+  const { droppedCount, unclear, confirmed } = buildReview(message, asIfAgreed);
+  return {
+    weak: droppedCount > 0 || unclear.some((point) => point.reason === "unproven-detail" || point.reason === "conflict"),
+    toCheck: confirmed.map((point) => Number(point.id.slice(1))),
+  };
 }

@@ -17,7 +17,7 @@ export function Card({ icon: Icon, title, count, action, children }: {
     <section className={styles.card} aria-labelledby={id}>
       <div className={styles.cardHead}>
         <Icon aria-hidden strokeWidth={1.75} />
-        <h2 id={id}>
+        <h2 id={id} tabIndex={-1}>
           {title} {count !== undefined && <span className={styles.count}>{count}</span>}
         </h2>
         {action}

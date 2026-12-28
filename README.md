@@ -19,6 +19,7 @@ It starts with the AI off. To use the AI, set `AI_MODE=on` and `ANTHROPIC_API_KE
 | Command | Checks |
 | --- | --- |
 | `npm test` | Rules, API and draft. The tests that need a database are skipped unless `TEST_MONGODB_URI` is set |
+| `npm run test:ai` | Tricky messages through the real AI. Needs the key in `.env` and costs a few cents |
 | `npm run test:e2e` | The whole flow in a browser. Run `npm run build` first |
 | `npm run lint`, `npm run typecheck` | Code |
 

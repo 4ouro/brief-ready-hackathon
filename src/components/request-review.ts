@@ -1,7 +1,7 @@
 import { ReviewErrorSchema, ReviewSuccessSchema, type Extraction } from "@/lib/contract";
 
 /** A little longer than the server's own limit, so its clear answer arrives first. */
-const TIMEOUT_MS = 45_000;
+const TIMEOUT_MS = 55_000;
 
 export type ReviewAnswer = { extraction: Extraction; problem: null } | { extraction: null; problem: string };
 
@@ -15,7 +15,11 @@ export async function requestReview(message: string, cancel: AbortSignal): Promi
       body: JSON.stringify({ message }),
       signal: AbortSignal.any([cancel, timeout]),
     });
-    const body: unknown = await response.json();
+    const body: unknown = await response.json().catch((error: unknown) => {
+      // A host error page is not JSON. The checks below then say so. Anything else is a broken connection.
+      if (error instanceof SyntaxError) return undefined;
+      throw error;
+    });
     if (response.ok) {
       const result = ReviewSuccessSchema.safeParse(body);
       if (result.success) return { extraction: result.data.extraction, problem: null };

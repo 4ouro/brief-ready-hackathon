@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { ExtractionSchema, type Topic } from "@/lib/contract";
+import { ExtractionSchema, MAX_RAW_LENGTH, type Topic } from "@/lib/contract";
 import { DECISION_IDS, PROJECT_TYPES, type Decision, type DecisionId } from "@/lib/rules/decisions";
+import { maskPrivate } from "@/lib/rules/mask";
 import type { Question, Review } from "@/lib/rules/review";
 
 export const SECTIONS = ["deliver", "features", "purpose", "deadline", "content", "terms", "done", "excluded"] as const;
@@ -32,29 +33,33 @@ const LINE = z.string().max(1_000);
 /** Everything kept on the device. The review, brief and questions are worked out from it each time. */
 export const DraftSchema = z.object({
   version: z.literal(1),
-  message: z.string().min(1),
+  message: z.string().min(1).max(MAX_RAW_LENGTH),
   extraction: ExtractionSchema.nullable(),
-  /** Why the AI was not used, in words for the page. Null when it was. */
+  /** Why the last AI try failed, in words for the page. Null when it worked. */
   aiNote: z.string().nullable(),
   type: z.enum(PROJECT_TYPES).nullable(),
   labels: z.record(z.string(), z.enum(["confirmed", "unclear"])),
   answers: z.partialRecord(z.enum(DECISION_IDS), LINE),
   clearWords: z.array(z.string()),
   edits: z.record(z.string(), LINE),
-  removed: z.array(z.string()),
   added: z.array(z.object({ id: z.string(), section: z.enum(SECTIONS), text: LINE })),
 });
 export type Draft = z.infer<typeof DraftSchema>;
 
-/** What the browser sends to save a project, and what it gets back when it opens one. */
-export const SaveRequestSchema = z.object({ draft: DraftSchema });
+/**
+ * What the browser sends to save a project, and what it gets back when it opens one.
+ * The message is masked again for callers that did not, and checked after that, so everything saved can be opened.
+ */
+export const SaveRequestSchema = z.object({
+  draft: DraftSchema.extend({ message: DraftSchema.shape.message.transform(maskPrivate).pipe(DraftSchema.shape.message) }),
+});
 export const SavedProjectSchema = z.object({ draft: DraftSchema, expiresAt: z.iso.datetime() });
 export type SavedProject = z.infer<typeof SavedProjectSchema>;
 
 export function newDraft(message: string, extraction: Draft["extraction"], aiNote: string | null): Draft {
   return {
     version: 1, message, extraction, aiNote,
-    type: null, labels: {}, answers: {}, clearWords: [], edits: {}, removed: [], added: [],
+    type: null, labels: {}, answers: {}, clearWords: [], edits: {}, added: [],
   };
 }
 
@@ -75,7 +80,6 @@ export function buildBrief(review: Review, draft: Draft): BriefSection[] {
   const lines = new Map<Section, BriefLine[]>(SECTIONS.map((section) => [section, []]));
 
   for (const point of review.confirmed) {
-    if (draft.removed.includes(point.id)) continue;
     const edit = draft.edits[point.id];
     lines.get(point.excluded ? "excluded" : SECTION_OF[point.topic])!.push({
       id: point.id,
@@ -97,9 +101,10 @@ export function buildBrief(review: Review, draft: Draft): BriefSection[] {
   }));
 }
 
-/** Changes one line of the brief. Empty text removes the line. */
+/** Changes one line of the brief. Empty text removes the line. A removed point goes back to Unclear, so it is asked and not forgotten. */
 export function editLine(draft: Draft, id: string, text: string): Draft {
-  const next = text.trim();
+  // A line stays one line, so the copied list looks like the one on the page.
+  const next = text.trim().replace(/\s*\n\s*/g, " ");
   if (id.startsWith("answer-")) {
     const decision = z.enum(DECISION_IDS).parse(id.slice("answer-".length));
     return answerDecision(draft, decision, next);
@@ -110,7 +115,11 @@ export function editLine(draft: Draft, id: string, text: string): Draft {
       added: next ? draft.added.map((line) => (line.id === id ? { ...line, text: next } : line)) : draft.added.filter((line) => line.id !== id),
     };
   }
-  return next ? { ...draft, edits: { ...draft.edits, [id]: next } } : { ...draft, removed: [...draft.removed, id] };
+  if (next) return { ...draft, edits: { ...draft.edits, [id]: next } };
+  // The half-deleted text goes too, or it would come back when the point is confirmed again.
+  const edits = { ...draft.edits };
+  delete edits[id];
+  return { ...draft, edits, labels: { ...draft.labels, [id]: "unclear" } };
 }
 
 export function answerDecision(draft: Draft, id: DecisionId, text: string): Draft {

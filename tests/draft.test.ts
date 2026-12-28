@@ -7,9 +7,9 @@ const start = newDraft(MESSAGE, {
   isProjectRequest: true,
   projectType: "website",
   points: [
-    { topic: "pages", stance: "included", text: "5 pages", quote: "5 pages" },
-    { topic: "budget", stance: "included", text: "a budget of $900", quote: "Our budget is $900" },
-    { topic: "deadline", stance: "included", text: "done in 2 weeks", quote: "in 2 weeks" },
+    { topic: "pages", stance: "included", text: "5 pages", quote: "5 pages", check: "agreed" },
+    { topic: "budget", stance: "included", text: "a budget of $900", quote: "Our budget is $900", check: "agreed" },
+    { topic: "deadline", stance: "included", text: "done in 2 weeks", quote: "in 2 weeks", check: "agreed" },
   ],
 }, null);
 const briefOf = (draft: typeof start) => buildBrief(buildReview(draft.message, draft.extraction, draft), draft);
@@ -40,6 +40,26 @@ it("removes a line when it is emptied, and puts an answered decision back to ope
   expect(briefAsText(briefOf(editLine(start, "p0", " ")))).not.toContain("- 5 pages");
   const answered = answerDecision(start, "deadline", "1 March");
   expect(briefAsText(briefOf(editLine(answered, "answer-deadline", "")))).toContain("Deadline: To be confirmed");
+});
+
+it("asks about a removed point instead of forgetting it", () => {
+  const draft = editLine(start, "p0", "");
+  expect(briefAsText(briefOf(draft))).toContain("Pages: To be confirmed");
+  expect(buildReview(draft.message, draft.extraction, draft).questions.map(({ id }) => id)).toContain("pages");
+});
+
+it("does not bring back half-deleted text when a removed point is confirmed again", () => {
+  const removed = editLine(editLine(start, "p0", "5"), "p0", "");
+  expect(briefAsText(briefOf({ ...removed, labels: { p0: "confirmed" } }))).toContain("- 5 pages");
+});
+
+it("keeps an edited line on one line", () => {
+  expect(briefAsText(briefOf(editLine(start, "p0", "Shop\n\nBlog")))).toContain("- Shop Blog");
+});
+
+it("limits the size of the message, and still opens an old draft with removed lines", () => {
+  expect(DraftSchema.safeParse({ ...start, message: "a".repeat(250_000) }).success).toBe(false);
+  expect(DraftSchema.safeParse({ ...start, removed: ["p0"] }).success).toBe(true);
 });
 
 it("survives being saved and loaded, and rejects a damaged draft", () => {

@@ -24,24 +24,25 @@ function normalise(text: string): { text: string; positions: number[] } {
 }
 
 /**
- * Finds the client's words in the message. Only spacing and quotation marks may differ.
+ * Finds every place in the message with the client's words. Only spacing and quotation marks may differ.
  * The match must start and end at whole words, so "app" is not found inside "happy".
  */
-export function findQuote(message: string, quote: string): Span | null {
+export function findQuotes(message: string, quote: string): Span[] {
   const haystack = normalise(message);
   // The AI sometimes wraps the quote in quotation marks of its own.
   const needle = normalise(quote).text.replace(/^[' ]+|[' ]+$/g, "");
-  if (!WORD_CHAR.test(needle)) return null;
+  const spans: Span[] = [];
+  if (!WORD_CHAR.test(needle)) return spans;
 
   for (let at = haystack.text.indexOf(needle); at !== -1; at = haystack.text.indexOf(needle, at + 1)) {
     const end = at + needle.length;
     const cutsFirstWord = WORD_CHAR.test(needle[0]!) && WORD_CHAR.test(haystack.text[at - 1] ?? "");
     const cutsLastWord = WORD_CHAR.test(needle.at(-1)!) && WORD_CHAR.test(haystack.text[end] ?? "");
     if (!cutsFirstWord && !cutsLastWord) {
-      return { start: haystack.positions[at]!, end: haystack.positions[end - 1]! + 1 };
+      spans.push({ start: haystack.positions[at]!, end: haystack.positions[end - 1]! + 1 });
     }
   }
-  return null;
+  return spans;
 }
 
 const LONGEST_SENTENCE = 200;

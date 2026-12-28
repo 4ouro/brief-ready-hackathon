@@ -1,0 +1,180 @@
+:root {
+  color-scheme: light;
+  --brand: light-dark(#0061ff, #5b97ff);
+  --brand-ink: light-dark(#fff, #06122b);
+  --ground: light-dark(#ececef, #101012);
+  --surface: light-dark(#fff, #18181a);
+  --surface-raised: light-dark(#fff, #212123);
+  --surface-hover: light-dark(#f4f4f6, #232325);
+  --border: light-dark(#e7e7e9, #2b2b2d);
+  --border-strong: light-dark(#d5d5d7, #3b3b3d);
+  /* Edges of text boxes need 3:1 against the card. */
+  --border-field: light-dark(#8b8b90, #747479);
+  --ink: light-dark(#141416, #ececee);
+  --ink-2: light-dark(#3a3a3d, #c8c8cb);
+  --ink-3: light-dark(#525254, #b0b0b3);
+  --icon: light-dark(#0061ff, #6ea3ff);
+  --card-band: light-dark(#f4f4f7, #232326);
+  --card-line: light-dark(#e0e0e5, #343438);
+  --card-shadow: 0 0 0 1px light-dark(#d3d3d8, #3c3c40), inset 0 0 0 1px var(--card-line), 0 14px 28px -18px light-dark(rgb(24 28 48 / 0.28), rgb(0 0 0 / 0.7));
+  --mark: light-dark(#cfe0ff, #1d4180);
+  --ok: light-dark(#05794a, #4ccf8f);
+  --warn: light-dark(#b54708, #f6b13e);
+  --bad: light-dark(#c4113f, #ff7a7a);
+  --shadow-pop: 0 12px 32px -8px light-dark(rgb(20 20 22 / 0.16), rgb(0 0 0 / 0.6)), 0 2px 6px light-dark(rgb(20 20 22 / 0.06), rgb(0 0 0 / 0.4));
+  --radius: 10px;
+  --radius-chip: 8px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --card-pad: 24px;
+  --gap: 20px;
+  --header: 64px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (width < 640px) {
+  :root {
+    --card-pad: 16px;
+    --gap: 16px;
+    /* On phones the screen links move to a second line. */
+    --header: 116px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: calc(var(--header) + 16px);
+  scrollbar-color: var(--border-strong) transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: 1.75rem;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--mark);
+}
+
+textarea,
+input {
+  caret-color: var(--brand);
+}
+
+::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* Headings take focus from code after a screen change. They are not controls, so no ring. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.toast {
+  position: fixed;
+  inset: auto 16px max(24px, env(safe-area-inset-bottom)) 16px;
+  z-index: 20;
+  width: fit-content;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 12px 18px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--surface);
+  box-shadow: var(--shadow-pop);
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+}
+
+/* Moved out of sight, not removed, so screen readers keep watching it. */
+.toast:empty {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+:root:not([data-theme="dark"]) .dark-only,
+:root[data-theme="dark"] .light-only {
+  display: none;
+}

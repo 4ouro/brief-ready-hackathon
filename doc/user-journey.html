@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>BriefReady user journey</title>
+<meta name="claude:search" content="A clickable walkthrough of BriefReady, a planned tool that checks a client's message for missing details. Step through six screens, from a client's chat message to the review, brief, questions and reply. Bright highlighter-yellow page with a mock app window. Also a user flow, prototype or product demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe04a,#352d08);--ink:light-dark(#1d1a10,#fbf4d6);--card:light-dark(#fff,#1c1a13);--line:light-dark(#d9d5c6,#4b4633);--soft:light-dark(#5c5744,#c4bd9f);--mark:light-dark(#ffe04a,#6b5a00);--red:light-dark(#c2321c,#ff9580);--chat:light-dark(#d5ece6,#12322c);--sent:light-dark(#bfe8c9,#1f5a43);--btn:light-dark(#1d1a10,#ffe04a);--btnt:light-dark(#fff,#1d1a10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1160px;margin:auto;padding:clamp(20px,4vw,44px) max(16px,4vw)}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:26px}h3{font-size:17px;margin:20px 0 6px}
+p{margin:8px 0}.intro{max-width:62ch;font-size:17px}
+button{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:8px 18px;border-radius:8px;border:2px solid var(--btn);background:var(--btn);color:var(--btnt);cursor:pointer}
+button.alt{background:none;color:var(--ink);border-color:currentColor}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+#steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:22px 0 14px}
+#steps button{padding:8px 10px;text-align:left;background:none;color:var(--ink);border-color:var(--ink);font-size:15px;line-height:1.25}
+#steps button[aria-current]{background:var(--btn);color:var(--btnt);border-color:var(--btn)}
+#steps small{display:block;font-weight:400;font-size:13px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:28px;align-items:start}
+.win{background:var(--card);border-radius:14px;overflow:hidden;box-shadow:0 14px 34px #0003;min-height:480px;display:flex;flex-direction:column}
+.bar{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between;padding:8px 20px;border-bottom:1px solid var(--line);min-height:62px}
+.bar b{font:700 20px Outfit,system-ui,sans-serif}
+.bar button{background:none;color:var(--ink);border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px}
+.bar button.on{border-color:var(--ink)}
+.scr{padding:20px;flex:1}.chat{background:var(--chat)}
+.msg{background:var(--card);border-radius:4px 14px 14px;padding:12px 16px;max-width:440px;margin:0 0 12px;white-space:pre-line}
+.msg.me{background:var(--sent);border-radius:14px 4px 14px 14px;margin-left:auto}
+.box{border:2px solid var(--line);border-radius:10px;padding:16px;margin:14px 0;font-size:17px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px}
+mark{background:var(--mark);color:inherit;padding:1px 2px}mark.on{outline:3px solid var(--ink)}
+u{text-decoration:underline wavy var(--red);text-underline-offset:4px}
+.pt{display:block;width:100%;text-align:left;background:none;color:var(--ink);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 0;font-weight:500}
+.pt[aria-pressed=true]{background:var(--mark);padding-inline:8px}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;padding:7px 0;border-bottom:1px solid var(--line)}
+.row span,.note{color:var(--soft);font-size:14px}.red{color:var(--red)}
+label{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;align-items:center;margin:8px 0;font-weight:500}
+input{font:16px Inter,system-ui,sans-serif;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--ink);width:100%}
+input.tbc{color:var(--red)}
+ol{padding-left:24px;margin:12px 0}li{padding:5px 0}
+.nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}aside{order:-1}}
+@media(max-width:640px){#steps{grid-template-columns:repeat(3,minmax(0,1fr))}#steps button{font-size:14px;padding:6px 8px}.two{grid-template-columns:minmax(0,1fr);gap:8px}label{grid-template-columns:minmax(0,1fr);gap:2px}.win{min-height:0}}
+</style></head><body><main>
+<h1>How a freelancer uses BriefReady</h1>
+<p class="intro">You are the freelancer. Click through the six steps. The client stays in WhatsApp the whole time and never opens the site.</p>
+<nav id="steps" aria-label="Journey steps"></nav>
+<div class="stage">
+<div class="win">
+ <div class="bar" id="chatbar"><b>Bakery client</b><span class="note">WhatsApp chat</span></div>
+ <div class="bar" id="appbar"><b>BriefReady</b><div id="tabs"><button data-go="2">Review</button><button data-go="3">Brief</button><button data-go="4">Questions</button></div></div>
+
+ <section class="scr chat" data-s="0"><p class="msg">Hi! I need a simple website for my bakery with 5 pages. We want online cake orders. No blog needed. Call me on 555-0142.</p></section>
+
+ <section class="scr" data-s="1"><h2>Paste your client's message</h2>
+  <p>See what they said, what is vague and what they left out. No account needed.</p>
+  <div class="box">Hi! I need a simple website for my bakery with 5 pages. We want online cake orders. No blog needed. Call me on <b>[phone hidden]</b>.</div>
+  <p class="note">Emails and phone numbers are hidden before anything leaves your browser. An AI reads the message. Nothing is stored unless you save or export.</p>
+  <p><button data-go="2">Check message</button></p></section>
+
+ <section class="scr" data-s="2"><div class="two"><div><h3>Original request</h3>
+  <p style="line-height:1.9">Hi! I need a <u>simple</u> <mark>website for my bakery</mark> with <mark>5 pages</mark>. We want <mark>online cake orders</mark>. <mark>No blog needed</mark>. Call me on [phone hidden].</p>
+  <p class="note">Click a confirmed point to see the client's exact words.</p></div>
+  <div><h3>Confirmed</h3><div id="pts"></div>
+  <h3>Unclear</h3><div class="row">“simple”<span>Needs a definition</span></div>
+  <h3>Missing</h3><div class="row">Deadline</div><div class="row">How the work is accepted</div>
+  <h3 class="red">Quiet guesses: nobody told you these</h3>
+  <div class="row">Text and photos<span>Usual guess: client sends them</span></div><div class="row">Revision rounds<span>Usual guess: 2</span></div><div class="row">Languages<span>Usual guess: 1</span></div></div></div></section>
+
+ <section class="scr" data-s="3"><h2>Project brief</h2><p class="note">Every field can be edited.</p><div id="brief"></div></section>
+
+ <section class="scr" data-s="4"><h2>Questions for your client</h2><p class="note">Most important first.</p><ol id="qs"></ol>
+  <button id="copy">Copy questions</button> <span id="said" role="status"></span></section>
+
+ <section class="scr chat" data-s="5"><p class="msg me" id="sent"></p><p class="msg">1. By 20 March.
+2. I'll send the photos. Please write the text.
+3. Just clean, not too many colours.
+4. When I can place a test cake order.
+5. Two is fine.
+6. English only.</p></section>
+</div>
+<aside aria-live="polite"><h2 id="t"></h2><p id="d"></p><h3>Behind the screen</h3><p id="b"></p>
+<div class="nav"><button class="alt" id="back">Back</button><button id="next"></button></div></aside>
+</div>
+<p class="note" style="margin-top:26px;color:inherit">This is a mock-up with a made-up client. No AI runs here. Saving and PDF export are planned extras and are not shown.</p>
+</main>
+<script>{
+const $=i=>document.getElementById(i),all=q=>[...document.querySelectorAll(q)];
+const S=[
+["Message arrives","In WhatsApp","A client messages you","It sounds clear enough, so it is tempting to quote a price now. You copy the message instead.","Nothing yet. BriefReady is not connected to WhatsApp.","Copy it and open the site"],
+["Paste it","On BriefReady","You paste the message","One box and one button. You click Check message.","The browser hides the phone number. The server checks the text and length, then asks the AI for a list of points, each with a quote.","Check message"],
+["See the review","On BriefReady","You see what is missing","The client said four things. One word is vague, and five decisions were never made.","Code checks that every quote is really in the message, then compares the points with a fixed checklist.","Open the brief"],
+["Read the brief","On BriefReady","You get a starting brief","Only confirmed points are filled in. You can type over any field.","No guess is ever placed in the brief. Open items read “To be confirmed”.","See the questions"],
+["Copy questions","On BriefReady","You copy the questions","One question for each unclear or missing detail, in plain words your client can answer quickly.","The questions come from the Unclear and Missing groups, sorted by importance.","Send them on WhatsApp"],
+["Client replies","In WhatsApp","Now you can quote","You sent the questions yourself and got real answers. You add them to the brief, then quote.","BriefReady never contacts the client. It does not read the reply either, so you type the answers in.","Start again"]];
+const P=["Website for a bakery","5 pages","Online cake orders","Excluded: blog"];
+const T="To be confirmed",B=[["Project","Website for a bakery"],["Pages","5"],["Features","Online cake orders"],["Not included","Blog"],["Style",T],["Deadline",T],["Text and photos",T],["Revisions",T],["Languages",T],["Accepted when",T]];
+const Q=["When do you need the website ready?","Will you send the text and photos, or should I prepare them?","You said “simple”. What does that mean to you?","How will we agree that the work is finished?","How many rounds of changes do you expect?","Which languages should the site be in?"];
+const list=Q.map((q,i)=>`${i+1}. ${q}`).join("\n");
+$("steps").innerHTML=S.map((s,i)=>`<button data-go="${i}">${s[0]}<small>${s[1]}</small></button>`).join("");
+$("pts").innerHTML=P.map((p,i)=>`<button class="pt" data-p="${i}" aria-pressed="false">${p}</button>`).join("");
+$("brief").innerHTML=B.map((f,i)=>`<label>${f[0]}<input id="f${i}" value="${f[1]}"></label>`).join("");
+$("qs").innerHTML=Q.map(q=>`<li>${q}</li>`).join("");$("sent").textContent=list;
+let n=0;
+const tint=()=>B.forEach((_,i)=>$("f"+i).classList.toggle("tbc",$("f"+i).value===T));
+const go=i=>{n=i;const chat=i===0||i===5;
+ all("[data-s]").forEach(e=>e.hidden=+e.dataset.s!==i);
+ all("#steps button").forEach((e,k)=>k===i?e.setAttribute("aria-current","step"):e.removeAttribute("aria-current"));
+ all("#tabs button").forEach(e=>e.classList.toggle("on",+e.dataset.go===i));
+ $("chatbar").hidden=!chat;$("appbar").hidden=chat;$("tabs").hidden=i<2;
+ $("t").textContent=S[i][2];$("d").textContent=S[i][3];$("b").textContent=S[i][4];$("next").textContent=S[i][5];
+ $("back").disabled=!i;$("said").textContent=""};
+document.addEventListener("click",e=>{const g=e.target.closest("[data-go]"),p=e.target.closest("[data-p]");
+ if(g)go(+g.dataset.go);
+ if(p){const on=p.getAttribute("aria-pressed")!=="true";all(".pt").forEach(x=>x.setAttribute("aria-pressed",on&&x===p));all("mark").forEach((m,k)=>m.classList.toggle("on",on&&k===+p.dataset.p))}});
+$("next").onclick=()=>go((n+1)%6);$("back").onclick=()=>go(Math.max(0,n-1));
+$("brief").addEventListener("input",tint);
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(list);$("said").textContent="Copied"}catch{$("said").textContent="Your browser blocked copying. Select the questions and copy them."}};
+const hot=window.claude?.hot;
+hot?.snapshot(()=>({n,v:B.map((_,i)=>$("f"+i).value)}));
+const start=d=>{d?.v?.forEach((x,i)=>{if($("f"+i))$("f"+i).value=x});tint();go(d?.n??0)};
+start();hot?.ready?.(start);
+}</script></body></html>

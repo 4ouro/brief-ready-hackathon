@@ -91,7 +91,7 @@ Every call can also give 403 (another website), 429 (limit) and 503 (saving is o
 
 ## Time limits
 
-Amplify stops a request after 60 seconds. We give the whole review 50 seconds. Reading the message must end within 36 of them, with Haiku at most 12, so the second check always has time. The browser gives up after 55.
+We give the whole review 50 seconds. Reading the message must end within 36 of them, with Haiku at most 12, so the second check always has time. The browser gives up after 55.
 
 A database call fails after 5 seconds when no server answers, and after about 15 when the database stops answering halfway.
 

@@ -9,7 +9,7 @@ Written from the problem statement PDF and the owner's instructions of 2026-12-2
 web
 
 ## Stack
-Next.js 16 with TypeScript, CSS modules, the Anthropic API, AWS Amplify. MongoDB Atlas for saved projects.
+Next.js 16 with TypeScript, CSS modules, the Anthropic API, one Ubuntu server with Caddy and PM2. MongoDB Atlas for saved projects.
 
 ## Users
 A solo freelancer who has just received a client's message and must reply or quote, often on a phone. Second: small studios of 2 to 10 people. The client never uses the tool.

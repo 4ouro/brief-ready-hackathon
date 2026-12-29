@@ -37,7 +37,7 @@ The problem statement names Amazon Bedrock. The owner changed this to the offici
 **Change if:** a client needs data kept in one region or inside AWS.
 
 ## 11. Rate limits are kept in memory for now
-10 reviews per 10 minutes for one IP address and 500 a day overall, per server process. Amplify can run several processes, so the true limit can be higher. This is fine for testing and not enough for a public launch. The shared counter arrives with MongoDB. Listed in todo.md as a launch blocker.
+10 reviews per 10 minutes and 60 a day for one IP address, and 500 a day overall, per server process. Without the 60, one script could use up the day for everyone. We run one process (decision 20), so the limit is exact, but a restart sets it back to zero. This is fine for testing and not enough for a public launch. The shared counter arrives with MongoDB. Listed in todo.md as a launch blocker.
 
 ## 12. Look copied from the HRMS app
 The user named it as the reference. Same tokens, card frame, spacing and Lucide icons. CSS modules, no Tailwind.
@@ -69,35 +69,50 @@ Run it again with `npm run test:ai` after any change to the prompts or models.
 ## 19. A line removed from the brief goes back to Unclear
 It used to vanish from the brief and from the questions, while the review still said Confirmed. Removing a line now sets the same label as "Mark unclear", so there is one place that holds this fact.
 
-## 20. Motion for movement, the browser for the theme (2026-12-30)
+## 20. One Ubuntu server instead of AWS Amplify (2026-12-29)
+The pages and the API run together under PM2, behind Caddy, on a server that already runs another app. It is there for the demo and can be removed after it. The owner chose this over pages on Firebase with the API on a server. That split needs two builds, access rules between two addresses, and a replacement for the script protection that changes on every visit. Firebase Hosting can only forward calls to Google's own services.
+**What it costs us:** when the server is down, the whole site is down, and each release takes it offline for a moment (decision 22).
+**Change if:** the site must stay up during a release, or needs more than one server. The rate limit must be shared first.
+
+## 21. Code checks what leaves the server, not only the AI (2026-12-30)
+A visitor can write orders to the AI in the message. The AI has no tools, database or key, so it can only reveal our instructions or do free writing work. It refused all ten attack messages in `tests/ai-cases.ts`, but a refusal is behaviour, not a guarantee.
+So the server empties every point that is not in the message, is longer than 200 characters, or copies 8 words in a row from our instructions. The page already hid the first kind, but the raw answer still held it.
+**What it does not catch:** our instructions reworded or translated into short points. They hold no secrets.
+Fail2ban and the firewall do not help here. They see sign-ins and ports, not reviews.
+
+## 22. GitHub checks every push and deploys over SSH (2026-12-30)
+One workflow and one script, no other services. The key GitHub holds can only run `.github/deploy.sh`, and the script only accepts commits that are on `main`. The server builds in a second folder and swaps, because building in the live folder kept the site down for the whole build.
+**What it costs us:** whoever can push to `main` can run code on the server. The variable `DEPLOY` switches deploys off.
+
+## 23. Motion for movement, the browser for the theme (2026-12-30)
 The owner asked for motion.dev. New dependency: `motion`. It moves rows between groups, the current step and the counts. We load it with `LazyMotion` in strict mode, so only `m` parts can be used.
 The first screen has no `m` parts: they write a `style` attribute into the server's HTML, which our security policy blocks. The theme circle uses the browser's View Transitions, because Motion cannot animate a whole page change. Without support it switches at once.
 
-## 21. PDF through the browser's print window, not S3
+## 24. PDF through the browser's print window, not S3
 The problem statement planned a private S3 bucket. The owner chose the browser on 2026-12-30. Nothing is stored, no AWS access is needed, and every language prints. A PDF library would need its own fonts for that.
 **What it costs us:** one more step, choosing "Save as PDF" in the window.
 
-## 22. A partial answer leaves the rest open
+## 25. A partial answer leaves the rest open
 "I will send the photos" used to settle all content. Now the text is still asked. The same goes for one named page, and for a "no" that names nothing, such as "no German version". See `stillOpen` in `src/lib/rules/decisions.ts`.
 
-## 23. Unclear wishes stand in the brief as "To be confirmed"
+## 26. Unclear wishes stand in the brief as "To be confirmed"
 In the client's own words, because the AI's words for an unclear point are not proven. A line the user removed stays out.
 
-## 24. Long specifications give one point for each list
+## 27. Long specifications give one point for each list
 A real post of 6,000 characters gave one point for each bullet and ran out of time. The first AI now groups lists. The rules and the second AI check the group like any other point.
 
-## 25. We stay on the Anthropic API
+## 28. We stay on the Anthropic API
 Confirmed by the owner on 2026-12-30. The problem statement still promises Amazon Bedrock and no sharing with the model maker, so that text must change before submitting.
 
-## 26. A new message does not delete the old review (2026-12-30)
+## 29. A new message does not delete the old review (2026-12-30)
 There was one draft, so "New message" meant deleting it, and "Keep it" only closed the window. Now the review goes on a list in this browser, shown on the first screen. Opening a saved link does the same with the open review. Nothing is dropped by itself when storage is full: the page says so.
 
-## 27. "8 pages, not 5" confirms 8 (2026-12-30)
+## 30. "8 pages, not 5" confirms 8 (2026-12-30)
 It used to confirm neither, and the owner chose to change that. Code accepts a correction only when one sentence names the new and the old value, with no doubt, choice, limit or question in it, and the old value does not come back later. The second AI must still agree. "5 pages. Actually 8 pages." has no such sentence, so it stays a contradiction that we ask about. See `correctionAt` in `src/lib/rules/verify.ts`.
 
-## 28. The user's own words can settle an unclear point
+## 31. The user's own words can settle an unclear point
 "Mark confirmed" made no sense for "I don't have a logo yet". Now an unclear point also takes an answer, and the brief marks it as the user's. Confirming one side of a contradiction takes the confirmation away from the other.
 
-## 29. The saved link is for the team, the PDF for the client
+## 32. The saved link is for the team, the PDF for the client
 The link shows the client's message and the review, and anyone who has it can delete the project. The page says so. A link that shows only the brief would be a new feature.
 The PDF page has no margin of its own, so browsers do not print our web address and the date on it. An optional project name heads the PDF and names the file. Drafts saved before this have an empty name.

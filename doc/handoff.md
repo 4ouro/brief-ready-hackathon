@@ -1,8 +1,8 @@
 # Handoff, 2026-12-30
 
-Where the work stands, for whoever continues. The reasons are in [decisions.md](decisions.md) (20 to 29), how it works is in [architecture.md](architecture.md), and what is left is in [todo.md](todo.md).
+Where the work stands, for whoever continues. The reasons are in [decisions.md](decisions.md) (23 to 32), how it works is in [architecture.md](architecture.md), and what is left is in [todo.md](todo.md).
 
-**Nothing is committed.** Everything below is in the working tree on `main`, on top of `a662ac8`. The owner was asked about a new branch and a pull request and has not answered yet.
+Everything below is on the branch `review-screens-and-fixes`, together with the newest `main` (server hosting, daily limits and checks on what the AI returns).
 
 ## What the owner decided
 
@@ -24,7 +24,7 @@ Where the work stands, for whoever continues. The reasons are in [decisions.md](
 | Haiku fits the questions to the project | `api/questions`, `rewordQuestions` in `extract.ts` |
 | Shared checks for both AI routes | `src/server/ai-call.ts` |
 | Calls from the browser, was `request-review.ts` | `src/components/api.ts` |
-| Tests, package audit and secret scan on GitHub | `.github/workflows/check.yml` |
+| Tests, package audit and secret scan on GitHub | `.github/workflows/ci.yml` |
 
 Rules fixed: "8 pages, not 5" could confirm 5; two budgets were both confirmed; "I will send the photos" also settled the text; unclear wishes were missing from the brief; a newsletter signup counted as accounts; long specifications ran out of time; a reload lost the message.
 
@@ -45,7 +45,7 @@ Dead ends fixed: "Keep it" only closed the window; a saved link replaced the ope
 
 ## Second round, same day
 
-The owner asked for fuller screens and correct results, and accepted three proposals: decisions 27, 28 and 29. New file: `src/components/answer.tsx`, used by the review and the brief.
+The owner asked for fuller screens and correct results, and accepted three proposals: decisions 30, 31 and 32. New file: `src/components/answer.tsx`, used by the review and the brief.
 
 | Check after this round | Result |
 | --- | --- |
@@ -59,7 +59,7 @@ The owner asked for fuller screens and correct results, and accepted three propo
 ## Not tested
 
 - The GitHub workflow has never run. It starts with the first push.
-- AWS Amplify has not been tried.
+- These changes on the live server. Its `.env` has no `MONGODB_URI`, so the save button stays hidden there.
 - Browsers other than Chrome.
 
 ## Good to know
@@ -74,8 +74,8 @@ The owner asked for fuller screens and correct results, and accepted three propo
 
 ## Next
 
-1. Commit on a new branch and open a pull request, once the owner says yes. No AI attribution lines (`agents.md`).
+1. Review and merge the pull request. A merge into `main` goes live by itself when the GitHub variable `DEPLOY` is `on`.
 2. Correct the problem statement: it still promises Bedrock, no sharing with the model maker, and S3.
-3. Move the usage limits to MongoDB (decision 11), then try Amplify.
+3. Move the usage limits to MongoDB (decision 11).
 4. Set a spending limit in the Claude Console.
 5. Team: five interviews, user tests, and agreed answers for the test set.

@@ -43,6 +43,6 @@ Then set `TEST_MONGODB_URI=mongodb://127.0.0.1:27117` and run `npm test`.
 
 The app uses Claude Haiku 5.5 and Claude Sonnet 5.6. Claude Code helped to write the code and tests.
 
-## Deploy on AWS Amplify
+## Deploy
 
-Amplify does not pass settings to server code by itself. The build must write `AI_MODE`, `ANTHROPIC_API_KEY` and `MONGODB_URI` into `.env.production` before `npm run build` ([AWS guide](https://docs.aws.amazon.com/amplify/latest/userguide/ssr-environment-variables.html)). Not tried yet.
+One Ubuntu server with Caddy and PM2. Follow [doc/deploy.md](doc/deploy.md).

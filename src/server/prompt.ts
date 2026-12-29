@@ -36,7 +36,7 @@ points: one entry for each separate fact. Split a sentence that holds several fa
   - "budget": money or payment terms
   - "background": facts about the client or their business
 
-A long specification is the exception to one entry for each fact. When a message has long lists, make one point for each list, not for each item: the quote runs from the heading or first item to the last item, up to 500 characters, and the text names the list with its items, up to 250 characters, for example "a contact form with name, email, phone and message fields". Split a list that is longer. Keep the whole answer under 50 points, and never leave out a number, a date, a price, a limit or something the client refuses.
+A long specification is the exception to one entry for each fact. When a message has long lists, make one point for each list, not for each item: the quote runs from the heading or first item to the last item, up to 500 characters, and the text names the list with its items, up to 180 characters, for example "a contact form with name, email, phone and message fields". Split a list that is longer. Keep the whole answer under 50 points, and never leave out a number, a date, a price, a limit or something the client refuses.
 
 If the client gives two different values for the same thing, return both as separate points. Do not choose between them.
 

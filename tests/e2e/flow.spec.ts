@@ -276,14 +276,21 @@ test("the theme changes and is remembered", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // Holds the circle still from its first moment, so the last click lands in the middle of it on a slow computer too.
+  await page.evaluate(() => {
+    const start = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const circle = start.apply(this, args);
+      if ((circle.effect as KeyframeEffect).pseudoElement === "::view-transition-new(root)") {
+        circle.pause();
+        document.body.dataset.circle = "held";
+      }
+      return circle;
+    };
+  });
   // A second click while the circle still grows counts too.
   await page.getByRole("button", { name: "Switch between light and dark" }).click();
-  // Holds the circle still, so the click lands in the middle of it on a slow computer too.
-  await page.waitForFunction(() => {
-    const circle = document.getAnimations().find(({ effect }) => (effect as KeyframeEffect).pseudoElement === "::view-transition-new(root)");
-    circle?.pause();
-    return circle !== undefined;
-  });
+  await expect(page.locator("body")).toHaveAttribute("data-circle", "held");
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
   // A plain mouse click, because Playwright's own click waits until the button can be reached.
   const box = (await page.getByRole("button", { name: "Switch between light and dark" }).boundingBox())!;

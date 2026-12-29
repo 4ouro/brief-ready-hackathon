@@ -4,7 +4,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 import { AiAnswerSchema, AiCheckSchema, AiWordingSchema, MAX_QUOTE_LENGTH, type Extraction } from "@/lib/contract";
 import { judgeAnswer, type Question } from "@/lib/rules/review";
-import { addsDetail } from "@/lib/rules/verify";
+import { addsDetail, checkPoint } from "@/lib/rules/verify";
 import { log } from "./log";
 import { CHECK_INSTRUCTIONS, INSTRUCTIONS, REWORD_INSTRUCTIONS } from "./prompt";
 
@@ -90,6 +90,38 @@ function describe(error: unknown) {
   };
 }
 
+/** A real point is a few words, or a list of up to 180 characters (prompt.ts). Longer text is the AI doing other work for a visitor. */
+const MAX_POINT_CHARS = 200;
+/** Fewer words in a row than this can match our instructions by chance. */
+const COPIED_WORDS = 8;
+const plain = (text: string) => ` ${text.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? ""} `;
+const OUR_TEXT = plain(`${INSTRUCTIONS} ${CHECK_INSTRUCTIONS} ${REWORD_INSTRUCTIONS}`);
+
+function copiesOurText(text: string, message: string): boolean {
+  const words = plain(text).trim().split(" ");
+  const said = plain(message);
+  return words.some((_, start) => {
+    const run = ` ${words.slice(start, start + COPIED_WORDS).join(" ")} `;
+    return start + COPIED_WORDS <= words.length && OUR_TEXT.includes(run) && !said.includes(run);
+  });
+}
+
+/**
+ * Empties every point that must not leave the server: not in the message, too long, or copied from our instructions.
+ * The page hides points without a quote, but anyone can read the raw answer. The empty point stays, so the page can count it.
+ */
+export function emptyBadPoints(message: string, extraction: Extraction, requestId: string): Extraction {
+  let emptied = 0;
+  const points = extraction.points.map((point) => {
+    const bad = checkPoint(message, point).status === "dropped" || point.text.length > MAX_POINT_CHARS || copiesOurText(point.text, message);
+    if (!bad) return point;
+    emptied++;
+    return { ...point, text: "left out", quote: "" };
+  });
+  if (emptied > 0) log("warn", "ai_points_emptied", { requestId, emptied });
+  return { ...extraction, points };
+}
+
 /**
  * Lets a second AI look for mistakes in the points that passed the rules. It can only keep points out of Confirmed.
  * When it fails or skips a point, that point has no `check` and shows as Unclear.
@@ -142,13 +174,13 @@ export async function extractPoints(message: string, apiKey: string, requestId: 
       if (readSignal.aborted) break;
     }
   }
-  if (usable) return checkPoints(message, usable, apiKey, requestId, signal);
+  if (usable) return checkPoints(message, emptyBadPoints(message, usable, requestId), apiKey, requestId, signal);
   throw new Error("No AI model gave a usable answer", { cause: lastError });
 }
 
 /**
  * Asks Haiku to fit the wording of the questions to the project. Which questions are asked never changes.
- * Code throws away a wording that adds a fact, is not a question or grew too long, so that question keeps its own words.
+ * Code throws away a wording that adds a fact, copies our instructions, is not a question or grew too long, so that question keeps its own words.
  */
 export async function rewordQuestions(message: string, questions: Pick<Question, "id" | "text">[], apiKey: string, requestId: string, signal: AbortSignal) {
   client ??= new Anthropic({ apiKey });
@@ -156,7 +188,7 @@ export async function rewordQuestions(message: string, questions: Pick<Question,
     const answer = await ask(client, REWORD, HAIKU, JSON.stringify({ message, questions }), requestId, signal);
     const reworded = questions.flatMap(({ id, text: original }) => {
       const text = answer.questions.find((question) => question.id === id)?.text.replace(/\s+/g, " ");
-      const good = text && text !== original && text.endsWith("?") && text.length <= 300 && !addsDetail(text, `${message}\n${original}`);
+      const good = text && text !== original && text.endsWith("?") && text.length <= 300 && !addsDetail(text, `${message}\n${original}`) && !copiesOurText(text, `${message}\n${original}`);
       return good ? [{ id, text }] : [];
     });
     log("info", "questions_reworded", { requestId, asked: questions.length, kept: reworded.length });

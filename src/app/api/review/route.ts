@@ -7,7 +7,7 @@ import { log } from "@/server/log";
 
 export const runtime = "nodejs";
 
-/** Amplify stops a request after 60 seconds. This leaves room to send a proper answer. */
+/** The browser gives up after 55 seconds. This leaves room to send a proper answer. */
 const DEADLINE_MS = 50_000;
 
 export async function POST(request: Request): Promise<Response> {

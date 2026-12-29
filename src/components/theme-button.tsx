@@ -16,15 +16,20 @@ function switchTheme() {
   }
 }
 
+/** Chrome 158 crashes the tab when a transition ends while its circle still moves, so the circle is always cancelled first. */
+let circle: Animation | undefined;
+
 /** The new theme grows out of the top right corner. Without browser support, or with reduced motion, it just switches. */
 function toggle() {
   if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return switchTheme();
 
+  circle?.cancel();
   const [x, y] = [document.documentElement.clientWidth, 0];
   const transition = document.startViewTransition(switchTheme);
   // The browser gives every click to the whole page while the circle grows. End it, and pass the click on.
   const passOn = async ({ target, clientX, clientY }: MouseEvent) => {
     if (target !== document.documentElement) return;
+    circle?.cancel();
     transition.skipTransition();
     await transition.finished;
     const control = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("a, button, input, select, textarea");
@@ -35,7 +40,7 @@ function toggle() {
   void transition.finished.finally(() => document.removeEventListener("click", passOn));
   transition.ready.then(
     () => {
-      document.documentElement.animate(
+      circle = document.documentElement.animate(
         { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${Math.hypot(x, innerHeight)}px at ${x}px ${y}px)`] },
         { duration: 550, easing: "cubic-bezier(0.4, 0, 0.2, 1)", pseudoElement: "::view-transition-new(root)" },
       );

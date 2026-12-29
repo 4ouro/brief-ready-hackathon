@@ -270,6 +270,26 @@ test("the counts filter the groups, and a guess stands beside its missing item",
   expect(problems).toEqual([]);
 });
 
+test("quick clicks and key presses on the theme button never crash the tab", async ({ page }) => {
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "Switch between light and dark" });
+  const box = (await button.boundingBox())!;
+  const click = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const press = () => page.keyboard.press("Enter");
+  await button.focus();
+  for (const act of [click, press]) {
+    for (const gap of [80, 200, 350]) {
+      await act();
+      await page.waitForTimeout(gap);
+      await act();
+      // Long enough for the second circle to end.
+      await page.waitForTimeout(800);
+      await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
+    }
+  }
+  expect(problems).toEqual([]);
+});
+
 test("the theme changes and is remembered", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Switch between light and dark" }).click();

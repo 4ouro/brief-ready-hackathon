@@ -23,6 +23,7 @@
 - One address can start 60 AI reviews a day, besides 10 per 10 minutes. Saving is limited to 300 calls a day per address.
 - The server empties AI points that are not in the message, are too long, or copy our instructions (decision 21).
 - Ten attack messages are now part of `npm run test:ai`.
+- Fixed: a quick second click on the theme button crashed the tab in Chrome 158. GitHub's check found it.
 - Browser tests have more time on slow machines, and GitHub names a failed one on the pull request.
 
 ## 2026-12-29

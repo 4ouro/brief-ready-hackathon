@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, MessageSquareText } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import type { Span } from "@/lib/rules/text";
 import { Card } from "./ui";
@@ -40,7 +40,7 @@ export function RequestCard({ message, vague = [], selected = null, onBack }: {
   }
 
   return (
-    <Card icon={MessageSquareText} title="Client message">
+    <Card title="Client message">
       <div className={styles.request} tabIndex={0} role="group" aria-label="Full message">
         {selected ? (
           <>

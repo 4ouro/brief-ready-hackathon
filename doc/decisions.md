@@ -116,3 +116,9 @@ It used to confirm neither, and the owner chose to change that. Code accepts a c
 ## 32. The saved link is for the team, the PDF for the client
 The link shows the client's message and the review, and anyone who has it can delete the project. The page says so. A link that shows only the brief would be a new feature.
 The PDF page has no margin of its own, so browsers do not print our web address and the date on it. An optional project name heads the PDF and names the file. Drafts saved before this have an empty name.
+
+## 33. Container queries for parts, window width for the page (2026-12-30)
+The page layout still changes at window widths. The header links, count tiles and list rows follow the room they really have, measured in rem. So one rule covers a narrow phone, a narrow column on a wide screen, and large text. A header that stays would cover a third of a low screen, so it scrolls away under 500px of height.
+
+## 34. A flat look with one drawing (2026-12-30)
+The owner chose a reference video (a landing page called "Drift Desk") and asked for that simple look on every screen. We took its system: flat colours, one accent, heavy type, thin lines, square corners. We did not take its artwork or its words, because they belong to someone else. Our drawing is our own and shows the three labels. The font changed from DM Sans to Inter, still served from our own site.

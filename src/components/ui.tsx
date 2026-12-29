@@ -1,12 +1,11 @@
 "use client";
 
-import { Check, Copy, type LucideIcon } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { announce } from "./announce";
 import styles from "./ui.module.css";
 
-export function Card({ icon: Icon, title, count, action, children }: {
-  icon: LucideIcon;
+export function Card({ title, count, action, children }: {
   title: string;
   count?: number;
   action?: ReactNode;
@@ -16,13 +15,12 @@ export function Card({ icon: Icon, title, count, action, children }: {
   return (
     <section className={styles.card} aria-labelledby={id}>
       <div className={styles.cardHead}>
-        <Icon aria-hidden strokeWidth={1.75} />
         <h2 id={id} tabIndex={-1}>
           {title} {count !== undefined && <span className={styles.count}>{count}</span>}
         </h2>
         {action}
       </div>
-      <div className={styles.sheet}>{children}</div>
+      {children}
     </section>
   );
 }

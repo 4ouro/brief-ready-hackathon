@@ -55,7 +55,7 @@ Make a new Claude key for this server, with a low spend limit, so you can delete
 read -rsp "Claude key: " K; echo; (umask 077; printf 'AI_MODE=on\nANTHROPIC_API_KEY=%s\n' "$K" > ~/brief-ready/.env); case $K in sk-ant-*) echo saved;; *) echo "THIS IS NOT A CLAUDE KEY";; esac; unset K
 ```
 
-There is no `MONGODB_URI` on purpose. No page uses saving yet, so the server does not need the database.
+`MONGODB_URI` is optional. Without it everything works except saving a project with a link, which the page then hides. To add it, see "Switch on saving".
 
 ## 4. Build and start
 
@@ -147,6 +147,27 @@ sudo sed -i "s/^brief-ready\.34-131-203-109\.sslip\.io {/$NEW {/" /etc/caddy/Cad
 sudo -u caddy -H caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 && sudo systemctl reload caddy && sleep 15 && curl -sI "https://$NEW" | head -1
 ```
 
+## Switch on saving
+
+Saving was still off on the live site on 2026-12-30.
+
+1. In MongoDB, make a new user for this server only, with the role `readWrite` on the database `briefready` and nothing else. Use only letters and digits in the password, because other characters can break the address.
+2. If the database limits who can connect, allow `34.131.203.109`.
+3. On the server, add the address. This line asks for it without showing it or saving it in the shell history:
+
+```bash
+read -rsp "MongoDB address: " U; echo; case $U in mongodb://*|mongodb+srv://*) sed -i '/^MONGODB_URI=/d' ~/brief-ready/.env && printf 'MONGODB_URI=%s\n' "$U" >> ~/brief-ready/.env && echo saved;; *) echo "THIS IS NOT A MONGODB ADDRESS";; esac; unset U
+```
+
+Only after `saved`. The site is away for a moment, or until running reviews finish:
+
+```bash
+pm2 restart brief-ready
+curl -s --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:3100 | grep -o "We store it only if you choose to save it" | head -1
+```
+
+You want that sentence back. It only shows that the setting is there, not that the database answers. So save a project on the site, open its link on another device, and delete it. Later deploys keep the setting.
+
 ## Release an update
 
 Push to `main`. GitHub runs all checks, then puts the commit live (`.github/workflows/ci.yml`). Changes to `doc/` or the README alone do nothing. The server builds in a second folder, so the site is only away for a moment, or until running reviews finish. If the new version does not start, the old one comes back by itself.
@@ -206,4 +227,4 @@ sudo env PATH="$PATH" pm2 unstartup systemd -u aaditya --hp /home/aaditya
 rm -rf ~/brief-ready ~/brief-ready-new ~/brief-ready-old ~/.brief-ready-deploy.lock ~/.ssh/brief_ready ~/.ssh/brief_ready.pub ~/brief-ready-precheck.txt
 ```
 
-Then delete the deploy key on GitHub, the Claude key in the Claude Console, and the DNS record if you made one.
+Then delete the deploy key on GitHub, the Claude key in the Claude Console, the MongoDB user and the `briefready` database if you switched on saving, and the DNS record if you made one.

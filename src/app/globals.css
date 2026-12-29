@@ -1,34 +1,29 @@
 :root {
   color-scheme: light;
-  --brand: light-dark(#0061ff, #5b97ff);
-  --brand-ink: light-dark(#fff, #06122b);
-  --ground: light-dark(#ececef, #101012);
-  --surface: light-dark(#fff, #18181a);
-  --surface-raised: light-dark(#fff, #212123);
-  --surface-hover: light-dark(#f4f4f6, #232325);
-  --border: light-dark(#e7e7e9, #2b2b2d);
-  --border-strong: light-dark(#d5d5d7, #3b3b3d);
-  /* Edges of text boxes need 3:1 against the card. */
-  --border-field: light-dark(#8b8b90, #747479);
-  --ink: light-dark(#141416, #ececee);
-  --ink-2: light-dark(#3a3a3d, #c8c8cb);
-  --ink-3: light-dark(#525254, #b0b0b3);
-  --icon: light-dark(#0061ff, #6ea3ff);
-  --card-band: light-dark(#f4f4f7, #232326);
-  --card-line: light-dark(#e0e0e5, #343438);
-  --card-shadow: 0 0 0 1px light-dark(#d3d3d8, #3c3c40), inset 0 0 0 1px var(--card-line), 0 14px 28px -18px light-dark(rgb(24 28 48 / 0.28), rgb(0 0 0 / 0.7));
-  --mark: light-dark(#cfe0ff, #1d4180);
-  --ok: light-dark(#05794a, #4ccf8f);
-  --warn: light-dark(#b54708, #f6b13e);
-  --bad: light-dark(#c4113f, #ff7a7a);
-  --shadow-pop: 0 12px 32px -8px light-dark(rgb(20 20 22 / 0.16), rgb(0 0 0 / 0.6)), 0 2px 6px light-dark(rgb(20 20 22 / 0.06), rgb(0 0 0 / 0.4));
-  --radius: 10px;
-  --radius-chip: 8px;
+  /* Three flat colours: an off-white frame, a sage panel, and black. Lilac marks what is selected, and the one button in the header. */
+  --frame: light-dark(#efedea, #101310);
+  --ground: light-dark(#cfd9cd, #1c231e);
+  --surface: light-dark(#efedea, #29322b);
+  --brand: light-dark(#111, #efedea);
+  --brand-ink: light-dark(#fff, #111);
+  --surface-hover: light-dark(rgb(17 17 17 / 0.06), rgb(255 255 255 / 0.07));
+  --border: light-dark(#aebaac, #3c483f);
+  /* Edges of text boxes need 3:1 against the panel. */
+  --border-field: light-dark(#5b665b, #8b978c);
+  --ink: light-dark(#111, #efedea);
+  --ink-2: light-dark(#2c312c, #cdd2cb);
+  --ink-3: light-dark(#434c43, #a9b2a9);
+  --mark: light-dark(#cdbbd6, #4d3c5b);
+  --balloon: light-dark(#3a463d, #6d8272);
+  --ok: light-dark(#0b5c3a, #7fd3a5);
+  --warn: light-dark(#853800, #f2b866);
+  --bad: light-dark(#9c1236, #ff9d9d);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --card-pad: 24px;
-  --gap: 20px;
+  --gap: 40px;
+  --edge: 14px;
   --header: 64px;
-  --page: 1520px;
+  /* Large monitors get wider columns, not wider margins. */
+  --page: clamp(1520px, 88vw, 2000px);
 }
 
 :root[data-theme="dark"] {
@@ -37,10 +32,16 @@
 
 @media (width < 640px) {
   :root {
-    --card-pad: 16px;
-    --gap: 16px;
+    --gap: 28px;
+    --edge: 8px;
     /* On phones the screen links move to a second line. */
     --header: 116px;
+  }
+}
+/* A phone on its side, or a page zoomed to 400%, is too low for a header that stays. */
+@media (height < 500px) {
+  :root {
+    --header: 0px;
   }
 }
 
@@ -52,16 +53,16 @@
 
 html {
   scroll-padding-top: calc(var(--header) + 16px);
-  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-color: var(--border-field) transparent;
   -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--ground);
+  background: var(--frame);
   color: var(--ink);
-  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-family: var(--font-sans), system-ui, sans-serif;
   font-size: 1rem;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -76,13 +77,18 @@ h3 {
 }
 
 h1 {
-  font-size: 1.75rem;
-  letter-spacing: -0.02em;
+  /* The last limit keeps the longest word on the screen when the text is very large. */
+  font-size: min(clamp(2.5rem, 1.5rem + 4vw, 5.5rem), 13vw);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
 }
 
 h2 {
-  font-size: 1.125rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
 }
 
 h3 {
@@ -143,10 +149,9 @@ h1[tabindex="-1"]:focus-visible {
   max-width: 480px;
   margin: 0 auto;
   padding: 12px 18px;
-  border-radius: var(--radius);
-  background: var(--ink);
-  color: var(--surface);
-  box-shadow: var(--shadow-pop);
+  border: 1px solid var(--ground);
+  background: var(--brand);
+  color: var(--brand-ink);
   transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CircleDollarSign, MessageSquareText, Sparkles, SquareDashedMousePointer, Undo2, type LucideIcon } from "lucide-react";
+import { Sparkles, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { questionsAsText, TOP_QUESTIONS, withWording, type Draft } from "@/lib/draft";
 import { EFFECTS, type Effect } from "@/lib/rules/decisions";
@@ -12,10 +12,10 @@ import { Card, CopyButton } from "./ui";
 import ui from "./ui.module.css";
 import styles from "./workspace.module.css";
 
-const GROUP: Record<Effect, { title: string; icon: LucideIcon }> = {
-  price: { title: "These change the price", icon: CircleDollarSign },
-  deadline: { title: "This changes the deadline", icon: CalendarClock },
-  scope: { title: "These change the scope", icon: SquareDashedMousePointer },
+const GROUP: Record<Effect, string> = {
+  price: "These change the price",
+  deadline: "This changes the deadline",
+  scope: "These change the scope",
 };
 
 export function QuestionsView({ draft, review, aiOn }: { draft: Draft; review: Review; aiOn: boolean }) {
@@ -73,7 +73,7 @@ export function QuestionsView({ draft, review, aiOn }: { draft: Draft; review: R
         const group = shown.filter((question) => question.effect === effect);
         if (group.length === 0) return null;
         return (
-          <Card key={effect} icon={GROUP[effect].icon} title={GROUP[effect].title}>
+          <Card key={effect} title={GROUP[effect]}>
             <ol className={styles.questions}>
               {group.map((question) => (
                 <li key={question.id} className={styles.question}>
@@ -95,7 +95,7 @@ export function QuestionsView({ draft, review, aiOn }: { draft: Draft; review: R
       )}
       </div>
         <div className={styles.sticky}>
-          <Card icon={MessageSquareText} title="Message to your client">
+          <Card title="Message to your client">
             <p className={styles.letter}>{questionsAsText(shown)}</p>
             <p className={ui.help}>This is exactly what the copy button gives you. Paste it into your chat or email.</p>
           </Card>

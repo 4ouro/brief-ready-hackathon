@@ -1,13 +1,17 @@
 "use client";
 
-import { CircleDashed, FileText, ListChecks, Plus, Square, Trash2 } from "lucide-react";
+import { ArrowRight, CircleDashed, FileDown, FileText, Gauge, ListChecks, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
-  briefAsText, buildBrief, checklistAsText, checklistLines, editLine, SECTION_TITLE,
-  type BriefLine, type Draft, type Section,
+  briefAsText, checklistAsText, checklistLines, editLine, openText, SECTION_TITLE, withWording,
+  type BriefLine, type BriefSection, type Draft, type Section,
 } from "@/lib/draft";
 import type { Review } from "@/lib/rules/review";
-import { updateDraft } from "./draft-store";
+import { announce } from "./announce";
+import { Answer, answerTo } from "./answer";
+import { updateDraft, type Saved } from "./draft-store";
+import { printBrief } from "./print-sheet";
+import { SaveButton } from "./saved";
 import { Card, CopyButton } from "./ui";
 import ui from "./ui.module.css";
 import styles from "./workspace.module.css";
@@ -20,7 +24,11 @@ function Line({ line, section }: { line: BriefLine; section: Section }) {
     setSaved(line.text);
     if (text.trim() !== line.text) setText(line.text);
   }
-  const remove = () => updateDraft((draft) => editLine(draft, line.id, ""));
+  const remove = () => {
+    updateDraft((draft) => editLine(draft, line.id, ""));
+    // The user's own lines and answers are gone. A line from the message can be put back.
+    announce(line.quote ? "Removed from the brief. You can find it under Unclear in the review." : "Removed from the brief");
+  };
   const source =
     line.from === "edited" ? "Edited by you." : line.from === "you" ? (line.quote ? "Confirmed by you." : "Added by you.") : "";
   return (
@@ -89,47 +97,101 @@ function AddLine({ section }: { section: Section }) {
   );
 }
 
-export function BriefView({ draft, review }: { draft: Draft; review: Review }) {
-  const brief = buildBrief(review, draft);
+/** How much of the checklist is settled, as a ring. The words beside it say the same. */
+function Settled({ progress: { settled, total } }: { progress: Review["progress"] }) {
+  const left = total - settled;
+  return (
+    <div className={styles.settled}>
+      <svg viewBox="0 0 64 64" className={styles.ring} aria-hidden>
+        <circle cx="32" cy="32" r="27" pathLength={total} />
+        {settled > 0 && <circle cx="32" cy="32" r="27" pathLength={total} strokeDasharray={`${settled} ${total}`} />}
+        <text x="32" y="32">{settled}/{total}</text>
+      </svg>
+      <p>
+        <strong>{left === 0 ? "Every checklist decision is settled" : `${left} ${left === 1 ? "decision is" : "decisions are"} still open`}</strong>
+        <span className={ui.help}>{left === 0 ? "Read the brief once more before you quote." : "Add the answers you know, or ask the client."}</span>
+      </p>
+    </div>
+  );
+}
+
+/** `saved` is null when this site cannot store projects. */
+export function BriefView({ draft, review, brief, saved }: { draft: Draft; review: Review; brief: BriefSection[]; saved: Saved | null }) {
   const checklist = checklistLines(brief);
+  const questions = withWording(review.questions, draft);
   return (
     <main className={`${styles.main} ${styles.stack}`}>
       <div className={`${styles.row} ${styles.between}`}>
         <h1 id="view-title" tabIndex={-1}>Brief</h1>
-        <CopyButton kind="primary" label="Copy brief" text={briefAsText(brief)} />
+        <div className={styles.row}>
+          {saved && <SaveButton draft={draft} saved={saved} />}
+          <button type="button" className={`${ui.button} ${ui.secondary}`} aria-describedby="pdf-help" onClick={() => printBrief(draft.name)}>
+            <FileDown aria-hidden strokeWidth={1.75} /> Save as PDF
+          </button>
+          <CopyButton kind="primary" label="Copy brief" text={briefAsText(brief, draft.name)} />
+        </div>
       </div>
       <div className={`${styles.columns} ${styles.columnsBrief}`}>
         <Card icon={FileText} title="Project brief">
+          <div className={styles.name}>
+            <label className={ui.help} htmlFor="project-name">Project name, optional</label>
+            <input
+              id="project-name"
+              className={ui.field}
+              value={draft.name}
+              maxLength={80}
+              autoComplete="off"
+              placeholder="Untitled project"
+              onChange={(event) => {
+                const name = event.target.value;
+                updateDraft((current) => ({ ...current, name }));
+              }}
+            />
+          </div>
           {brief.map(({ section, lines, open }) => (
             <section key={section} className={styles.section}>
               <h3>{SECTION_TITLE[section]}</h3>
-              <ul>
-                {lines.map((line) => <Line key={line.id} line={line} section={section} />)}
-                {open.map((decision) => (
-                  <li key={decision.id} className={styles.open}>
-                    <CircleDashed aria-hidden strokeWidth={1.75} /> {decision.label}: To be confirmed
-                  </li>
-                ))}
-              </ul>
-              <AddLine section={section} />
+              <div>
+                <ul>
+                  {lines.map((line) => <Line key={line.id} line={line} section={section} />)}
+                  {open.map(({ id, label }) => (
+                    <li key={id} className={styles.open}>
+                      <CircleDashed aria-hidden strokeWidth={1.75} /> <span>{openText(label)}</span>
+                      <Answer label={label || SECTION_TITLE[section]} save={answerTo(review, id)} />
+                    </li>
+                  ))}
+                </ul>
+                <AddLine section={section} />
+              </div>
             </section>
           ))}
         </Card>
-        <div className={styles.sticky}>
+        <div className={`${styles.sticky} ${styles.stack}`}>
+          <Card icon={Gauge} title="Ready to quote?">
+            <Settled progress={review.progress} />
+            {questions.length > 0 && (
+              <>
+                <h3 className={styles.sub}>Ask first</h3>
+                <ol className={styles.asks}>
+                  {questions.slice(0, 3).map((question) => <li key={question.id}>{question.text}</li>)}
+                </ol>
+                <a className={`${ui.button} ${ui.secondary}`} href="#questions">
+                  {questions.length === 1 ? "Open the question" : `See all ${questions.length} questions`} <ArrowRight aria-hidden strokeWidth={1.75} />
+                </a>
+              </>
+            )}
+          </Card>
           <Card icon={ListChecks} title="Deliverables checklist" count={checklist.length}>
             {checklist.length === 0 ? (
               <p className={styles.empty}>The checklist fills itself from “{SECTION_TITLE.deliver}” and “{SECTION_TITLE.features}”. Confirm a point or add a line there.</p>
             ) : (
               <>
-                <ul className={styles.lead}>
-                  {checklist.map((line) => (
-                    <li key={line.id} className={styles.check}><Square aria-hidden strokeWidth={1.75} /> {line.text}</li>
-                  ))}
-                </ul>
+                <ul className={styles.checks}>{checklist.map((line) => <li key={line.id}>{line.text}</li>)}</ul>
                 <CopyButton label="Copy checklist" text={checklistAsText(brief)} />
               </>
             )}
           </Card>
+          <p id="pdf-help" className={ui.help}>For a PDF, choose “Save as PDF” as the printer in the window that opens.</p>
         </div>
       </div>
     </main>

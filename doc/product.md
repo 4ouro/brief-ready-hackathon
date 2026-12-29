@@ -9,7 +9,7 @@ Written from the problem statement PDF and the owner's instructions of 2026-12-2
 web
 
 ## Stack
-Next.js 16 with TypeScript, CSS modules, the Anthropic API, AWS Amplify. MongoDB Atlas and S3 come later.
+Next.js 16 with TypeScript, CSS modules, the Anthropic API, AWS Amplify. MongoDB Atlas for saved projects.
 
 ## Users
 A solo freelancer who has just received a client's message and must reply or quote, often on a phone. Second: small studios of 2 to 10 people. The client never uses the tool.
@@ -21,13 +21,13 @@ Paste one client message. See what the client confirmed, what is unclear and wha
 Every confirmed line carries the client's own words, and code checks those words against the message. The AI cannot confirm anything by itself.
 
 ## Capabilities and Constraints
-- No accounts. A draft stays on the device. The server can store a project only when a database is set, and no screen offers that yet.
+- No accounts. A draft stays on the device. The server stores a project only when the user saves it, for 30 days, behind a private link.
 - Works with the AI off.
 - Terms: Confirmed, Unclear, Missing, Quiet guess, To be confirmed.
 - Not a marketplace and not a chatbot.
 
 ## Evidence on Hand
-20 real Freelancer.com posts were marked by hand (`tests/fixtures/sample-phrases.json` holds their vague wording). There are no testimonials, users or measured results yet. Do not invent any.
+20 real Freelancer.com posts were marked by hand (`tests/fixtures/requests.json` holds 19 of them, `sample-phrases.json` their vague wording). There are no testimonials, users or measured results yet. Do not invent any.
 
 ## Product Principles
 1. Show what is missing instead of hiding it.

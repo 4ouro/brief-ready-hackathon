@@ -1,5 +1,5 @@
 import type { CHECKS, ExtractedPoint, Stance } from "@/lib/contract";
-import { findQuotes, type Span } from "./text";
+import { findQuotes, sentenceAround, type Span } from "./text";
 import { findVagueWords } from "./vague";
 
 export type UnclearReason =
@@ -53,6 +53,15 @@ function detailsIn(text: string): Set<string> {
   return details;
 }
 
+/**
+ * True when a reworded question brings in a number, date, name, amount or web address that neither the message nor the question has.
+ * Capital letters that only start a sentence are not names, and neither is "I".
+ */
+export function addsDetail(text: string, sources: string): boolean {
+  const plain = text.replace(/(^|[.?!:]\s+|["'\u201c\u2018])(\p{Lu})|\bI\b/gu, (match) => match.toLowerCase());
+  return hasUnprovenDetail(plain, sources);
+}
+
 function hasUnprovenDetail(text: string, quote: string): boolean {
   // "5-6 pages" does not prove "5 pages".
   const range = /(\d+)\s*(?:-|\u2013|to|or)\s*(\d+)/i.exec(quote);
@@ -103,6 +112,42 @@ function leadIn(message: string, start: number): string {
   return isHeading ? `${lastClause(heading.trimEnd())} ${lead}` : lead;
 }
 
+/** "8 pages, not 5": the client replaces one value with another. */
+const REPLACES = /,?\s+(?:not|instead of|rather than)\s+/gi;
+
+/** What a sentence keeps and what it replaces, or null when it does not clearly do that. */
+function splitCorrection(sentence: string): { kept: string; replaced: string } | null {
+  const [cut, second] = [...sentence.matchAll(REPLACES)];
+  if (!cut || second) return null;
+  const kept = sentence.slice(0, cut.index).split(/[,;:]\s/).at(-1)!;
+  const replaced = sentence.slice(cut.index + cut[0].length).split(/[,;:)]/)[0]!;
+  if (NEGATIVE.test(sentence.slice(0, cut.index)) || NEGATIVE.test(sentence.slice(cut.index + cut[0].length)) || UNSURE.test(sentence)) return null;
+  // "7 or 8 pages, not 5" does not say which one is kept.
+  if (/\bor\b|\d\s*[-\u2013]\s*\d/i.test(kept)) return null;
+  const [now, before] = [valuesIn(kept), valuesIn(replaced)];
+  if (now.isSubsetOf(before) || before.isSubsetOf(now)) return null;
+  // Nothing new may stand after the "not": "8 pages, not 5 sections" is about something else, and so is "not more than 5".
+  const known = new Set(kept.toLowerCase().match(/\p{L}+/gu));
+  const sameThing = (replaced.toLowerCase().match(/\p{L}+/gu) ?? []).every((word) => known.has(word) || valuesIn(word).size > 0);
+  return sameThing ? { kept, replaced } : null;
+}
+
+export type Correction = { kept: Set<string>; replaced: Set<string>; span: Span };
+
+/** The correction in the sentence around a place in the message, if there is one. A question corrects nothing. */
+export function correctionAt(message: string, place: Span): Correction | null {
+  const span = sentenceAround(message, place);
+  if (message[span.end] === "?") return null;
+  const parts = splitCorrection(message.slice(span.start, span.end));
+  return parts && { kept: valuesIn(parts.kept), replaced: valuesIn(parts.replaced), span };
+}
+
+/** "8 pages, not 5" as a point is "8 pages". Other texts stay as they are. */
+export function withoutReplaced(text: string): string {
+  const cut = splitCorrection(text) && [...text.matchAll(REPLACES)][0];
+  return cut ? text.slice(0, cut.index) : text;
+}
+
 type Reading = "plain" | "refused" | "negative" | "not-sure";
 
 /**
@@ -150,7 +195,13 @@ export function checkPoint(message: string, point: ExtractedPoint): Verdict {
   if (places.some(({ reading }) => reading === "not-sure")) return { status: "unclear", span, reason: "not-sure" };
   if (place.reading === "negative") return { status: "unclear", span, reason: "negative" };
 
-  const settled = settleNegation(point.stance, quote);
+  const correction = correctionAt(message, span);
+  const values = valuesIn(withoutReplaced(point.text));
+  // The old value is not something the client refuses. It is only no longer true.
+  const old = values.difference(correction?.kept ?? values);
+  if (correction && old.size > 0 && old.isSubsetOf(correction.replaced)) return { status: "unclear", span, reason: "changed" };
+  const isNew = correction !== null && values.size > 0 && values.isSubsetOf(correction.kept);
+  const settled = settleNegation(point.stance, isNew ? withoutReplaced(quote) : quote);
   if (settled === "included") return { status: "confirmed", span };
   if (settled === "excluded") return { status: "excluded", span };
   return { status: "unclear", span, reason: settled };

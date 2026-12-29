@@ -1,15 +1,17 @@
 "use client";
 
-import { Ban, Check, CircleDashed, CircleHelp, Info, Lightbulb, TriangleAlert, UserRound, type LucideIcon } from "lucide-react";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { answerDecision, capitalise, type Draft } from "@/lib/draft";
-import { DECISIONS, PROJECT_TYPE_LABEL, PROJECT_TYPES, type Decision, type ProjectType } from "@/lib/rules/decisions";
+import { ArrowRight, Ban, Check, ChevronDown, CircleDashed, CircleHelp, Info, Lightbulb, TriangleAlert, Undo2, UserRound, X, type LucideIcon } from "lucide-react";
+import * as m from "motion/react-m";
+import { useState, type ReactNode } from "react";
+import { answerDecision, capitalise, confirmPoint, editLine, questionsAsText, TOP_QUESTIONS, withWording, type Draft } from "@/lib/draft";
+import { DECISIONS, PROJECT_TYPE_LABEL, PROJECT_TYPES, type ProjectType } from "@/lib/rules/decisions";
 import type { Review, UnclearPoint } from "@/lib/rules/review";
 import type { Span } from "@/lib/rules/text";
 import { announce } from "./announce";
+import { Answer, answerTo } from "./answer";
 import { updateDraft } from "./draft-store";
 import { RequestCard } from "./request-card";
-import { Card } from "./ui";
+import { Card, CopyButton } from "./ui";
 import ui from "./ui.module.css";
 import styles from "./workspace.module.css";
 
@@ -27,14 +29,56 @@ const REASON: Record<UnclearPoint["reason"], string> = {
 
 const quoted = (text: string) => `\u201c${text}\u201d`;
 
-/** One row. With a span it is a button that shows the client's words in the message. */
-function Row({ id, icon: Icon, tone, title, quote, note, selected, onSelect, action }: {
+type Group = "unclear" | "missing" | "confirmed";
+const GROUPS: { group: Group; title: string; hint: string; icon: LucideIcon; tone: "ok" | "warn" | "bad" }[] = [
+  { group: "unclear", title: "Unclear", hint: "Needs a closer look", icon: CircleHelp, tone: "warn" },
+  { group: "missing", title: "Missing", hint: "Nobody has decided this", icon: CircleDashed, tone: "bad" },
+  { group: "confirmed", title: "Confirmed", hint: "In the client's own words", icon: Check, tone: "ok" },
+];
+
+/** The three counts. Pressing one shows only that group, and pressing it again shows everything. */
+function Summary({ counts, only, onChange, progress, children }: {
+  counts: Record<Group, number>;
+  only: Group | null;
+  onChange: (group: Group | null) => void;
+  progress: Review["progress"];
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.summary}>
+      <div className={styles.tiles} role="group" aria-label="Show one group">
+        {GROUPS.map(({ group, title, hint, icon: Icon, tone }) => (
+          <button key={group} type="button" className={styles.tile} aria-pressed={only === group} onClick={() => onChange(only === group ? null : group)}>
+            <span className={`${styles.badge} ${styles[tone]}`}><Icon aria-hidden strokeWidth={2} /></span>
+            <span className={styles.tileText}>
+              <span className={styles.tileTitle}>{title}</span>
+              <span className={styles.tileHint}>{hint}</span>
+            </span>
+            <m.span key={counts[group]} className={styles.tileCount} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>{counts[group]}</m.span>
+          </button>
+        ))}
+      </div>
+      <div className={styles.progress}>
+        <span id="progress-label">{progress.settled} of {progress.total} checklist decisions settled</span>
+        <div className={styles.track} role="progressbar" aria-labelledby="progress-label" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.settled}>
+          <m.div className={styles.fill} initial={{ scaleX: 0 }} animate={{ scaleX: progress.settled / progress.total }} transition={{ duration: 0.5 }} />
+        </div>
+        <div className={styles.row}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** One row. A row that changes group glides to its new place. With a span it is a button that shows the client's words in the message. */
+function Row({ id, icon: Icon, tone, title, quote, note, guess, selected, onSelect, action }: {
   id: string;
   icon: LucideIcon;
   tone: "ok" | "warn" | "bad" | "muted";
   title: string;
   quote?: string;
   note?: string;
+  /** What people often assume here. The client did not say it. */
+  guess?: string;
   selected?: boolean;
   onSelect?: () => void;
   action?: ReactNode;
@@ -45,17 +89,23 @@ function Row({ id, icon: Icon, tone, title, quote, note, selected, onSelect, act
       <span className={styles.title}>{title}</span>
       {quote && <span className={styles.quote}>{quoted(quote)}</span>}
       {note && <span className={styles.reason}>{note}</span>}
+      {guess && (
+        <span className={styles.guess}>
+          <Lightbulb aria-hidden strokeWidth={1.75} />
+          <span><strong>Usual guess, not said by the client:</strong> {guess}</span>
+        </span>
+      )}
     </>
   );
   return (
-    <li className={styles.item}>
+    <m.li layout="position" layoutId={id} className={styles.item} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       {onSelect ? (
         <button type="button" id={id} className={styles.point} aria-pressed={selected} onClick={onSelect}>{content}</button>
       ) : (
         <div className={styles.point}>{content}</div>
       )}
-      {action}
-    </li>
+      {action && <div className={styles.itemActions}>{action}</div>}
+    </m.li>
   );
 }
 
@@ -67,36 +117,12 @@ function RowButton({ children, onClick, label, autoFocus }: { children: string; 
   );
 }
 
-/** Lets the user write down an answer they already know. */
-function Answer({ decision }: { decision: Decision }) {
-  const [open, setOpen] = useState(false);
-  const [cancelled, setCancelled] = useState(false);
-  const cancel = () => {
-    setOpen(false);
-    setCancelled(true);
-  };
-  const input = useRef<HTMLInputElement>(null);
-  if (!open) {
-    return (
-      <RowButton autoFocus={cancelled} label={`Add answer for ${decision.label}`} onClick={() => setOpen(true)}>Add answer</RowButton>
-    );
-  }
-  function save(event: FormEvent) {
-    event.preventDefault();
-    const text = input.current!.value.trim();
-    if (!text) return input.current!.focus();
-    updateDraft((draft) => answerDecision(draft, decision.id, text));
-    announce(`${decision.label} added to the brief`);
-  }
+/** For what is already right: the action is there, but it does not ask for attention. */
+function UndoButton({ label, hint, onClick }: { label: string; hint: string; onClick: () => void }) {
   return (
-    <form className={styles.answer} onSubmit={save} onKeyDown={(event) => event.key === "Escape" && cancel()}>
-      <label className={ui.help} htmlFor={`answer-${decision.id}`}>Your answer. It goes into the brief as added by you.</label>
-      <input ref={input} id={`answer-${decision.id}`} className={ui.field} maxLength={300} autoComplete="off" autoFocus />
-      <div className={styles.row}>
-        <button type="submit" className={`${ui.button} ${ui.secondary}`}>Save answer</button>
-        <button type="button" className={`${ui.button} ${ui.quiet}`} onClick={cancel}>Cancel</button>
-      </div>
-    </form>
+    <button type="button" className={`${ui.button} ${ui.iconOnly} ${styles.itemAction}`} aria-label={label} title={hint} onClick={onClick}>
+      <Undo2 aria-hidden strokeWidth={1.75} />
+    </button>
   );
 }
 
@@ -107,12 +133,15 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
     selected: selected?.id === id,
     onSelect: () => setSelected(selected?.id === id ? null : { id, span }),
   });
-  const setLabel = (id: string, label: "confirmed" | "unclear", text: string) => {
-    updateDraft((current) => ({ ...current, labels: { ...current.labels, [id]: label } }));
-    announce(`Marked as ${label}: ${text}`);
-  };
+  const [only, setOnly] = useState<Group | null>(null);
+  const shows = (group: Group) => only === null || only === group;
+  // On phones the confirmed points are folded, because nothing there needs the user.
+  const [unfolded, setUnfolded] = useState(false);
+  const folded = !unfolded && only !== "confirmed";
+  const questions = withWording(review.questions, draft).slice(0, TOP_QUESTIONS);
   const answers = DECISIONS.filter((decision) => draft.answers[decision.id]);
   const unchecked = review.unclear.filter((point) => point.reason === "unchecked").length;
+  const confirmedCount = review.confirmed.length + answers.length;
   const unclearCount = review.unclear.length + review.mentions.length + review.vagueWords.length;
 
   return (
@@ -161,7 +190,17 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
         </div>
       )}
 
-      <div className={styles.columns}>
+      <Summary
+        counts={{ unclear: unclearCount, missing: review.missing.length, confirmed: confirmedCount }}
+        only={only}
+        onChange={setOnly}
+        progress={review.progress}
+      >
+        {questions.length > 0 && <CopyButton label={questions.length === 1 ? "Copy question" : `Copy ${questions.length} questions`} text={questionsAsText(questions)} />}
+        <a className={`${ui.button} ${ui.primary}`} href="#brief">Open the brief <ArrowRight aria-hidden strokeWidth={1.75} /></a>
+      </Summary>
+
+      <div className={`${styles.columns} ${styles.columnsReview} ${only ? styles.oneGroup : ""}`}>
         <div className={styles.sticky}>
           <RequestCard
             message={draft.message}
@@ -171,47 +210,8 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
           />
         </div>
 
-        <div className={styles.stack}>
-          <Card icon={Check} title="Confirmed" count={review.confirmed.length + answers.length}>
-            {review.confirmed.length + answers.length === 0 ? (
-              <p className={styles.empty}>
-                Nothing is confirmed yet. {draft.extraction ? "Mark a point below as confirmed, or add an answer you already know." : "Add any answer you already know below."}
-              </p>
-            ) : (
-              <ul className={styles.list}>
-                {review.confirmed.map((point) => (
-                  <Row
-                    key={point.id}
-                    {...select(point.id, point.span)}
-                    icon={point.excluded ? Ban : Check}
-                    tone={point.excluded ? "muted" : "ok"}
-                    title={point.excluded ? `Not included: ${point.text}` : capitalise(point.text)}
-                    quote={point.quote}
-                    note={point.labelledByUser ? "Confirmed by you." : undefined}
-                    action={<RowButton label={`Mark as unclear: ${point.text}`} onClick={() => setLabel(point.id, "unclear", point.text)}>Mark unclear</RowButton>}
-                  />
-                ))}
-                {answers.map((decision) => (
-                  <Row
-                    key={decision.id}
-                    id={`answered-${decision.id}`}
-                    icon={UserRound}
-                    tone="muted"
-                    title={`${decision.label}: ${draft.answers[decision.id]}`}
-                    note="Added by you."
-                    action={<RowButton label={`Remove answer for ${decision.label}`} onClick={() => updateDraft((current) => answerDecision(current, decision.id, ""))}>Remove</RowButton>}
-                  />
-                ))}
-              </ul>
-            )}
-            {review.droppedCount > 0 && (
-              <p className={`${ui.help} ${styles.sub}`}>
-                {review.droppedCount === 1 ? "One point was" : `${review.droppedCount} points were`} left out, because the AI&apos;s quote is not in the message.
-              </p>
-            )}
-          </Card>
-
-          <Card icon={CircleHelp} title="Unclear" count={unclearCount}>
+        {only !== "confirmed" && <div className={styles.stack}>
+          {shows("unclear") && (<Card icon={CircleHelp} title="Unclear" count={unclearCount}>
             {unclearCount === 0 && <p className={styles.empty}>Nothing unclear was found.</p>}
             {review.unclear.length + review.mentions.length > 0 && (
               <ul className={styles.list}>
@@ -224,7 +224,20 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
                     title={point.excluded ? `Not included: ${point.text}` : capitalise(point.text)}
                     quote={point.quote}
                     note={REASON[point.reason]}
-                    action={<RowButton label={`Mark as confirmed: ${point.text}`} onClick={() => setLabel(point.id, "confirmed", point.text)}>Mark confirmed</RowButton>}
+                    action={
+                      <>
+                        <RowButton
+                          label={`Mark as confirmed: ${point.text}`}
+                          onClick={() => {
+                            updateDraft((current) => confirmPoint(current, review, point.id));
+                            announce(`Marked as confirmed: ${point.text}`);
+                          }}
+                        >
+                          Mark confirmed
+                        </RowButton>
+                        <Answer label={point.text} save={answerTo(review, point.id)} />
+                      </>
+                    }
                   />
                 ))}
                 {review.mentions.map(({ decision, quote, span }) => (
@@ -236,7 +249,7 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
                     title={decision.label}
                     quote={quote}
                     note="The message may answer this. Read it and decide."
-                    action={<Answer decision={decision} />}
+                    action={<Answer label={decision.label} save={answerTo(review, decision.id)} />}
                   />
                 ))}
               </ul>
@@ -244,60 +257,112 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
             {review.vagueWords.length > 0 && (
               <>
                 <h3 className={review.unclear.length + review.mentions.length > 0 ? styles.sub : styles.lead}>Vague words</h3>
-                <ul className={styles.list}>
-                  {review.vagueWords.map(({ word, spans }) => (
-                    <Row
-                      key={word}
-                      {...select(`word-${word.replaceAll(" ", "-")}`, spans[0]!)}
-                      icon={CircleHelp}
-                      tone="warn"
-                      title={quoted(word)}
-                      note={spans.length > 1 ? `Used ${spans.length} times.` : undefined}
-                      action={
-                        <RowButton
-                          label={`Mark "${word}" as clear`}
+                <ul className={styles.chips}>
+                  {review.vagueWords.map(({ word, spans }) => {
+                    const { id, selected: on, onSelect } = select(`word-${word.replaceAll(" ", "-")}`, spans[0]!);
+                    return (
+                      <m.li key={word} layout="position" className={styles.chip} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                        <button type="button" id={id} aria-pressed={on} onClick={onSelect}>
+                          {quoted(word)}{spans.length > 1 && <span className={styles.times}> {spans.length} times</span>}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Mark "${word}" as clear`}
+                          title="This is clear to me"
                           onClick={() => {
                             updateDraft((current) => ({ ...current, clearWords: [...current.clearWords, word] }));
                             setSelected(null);
                           }}
                         >
-                          Mark clear
-                        </RowButton>
-                      }
-                    />
-                  ))}
+                          <X aria-hidden strokeWidth={1.75} />
+                        </button>
+                      </m.li>
+                    );
+                  })}
                 </ul>
+                <p className={ui.help}>Press a word to find it in the message. Remove it when you know what the client means.</p>
               </>
             )}
-          </Card>
+            {draft.clearWords.length > 0 && (
+              <button
+                type="button"
+                className={`${ui.button} ${ui.quiet}`}
+                onClick={() => updateDraft((current) => ({ ...current, clearWords: [] }))}
+              >
+                <Undo2 aria-hidden strokeWidth={1.75} /> Bring back {draft.clearWords.length === 1 ? "the removed word" : `${draft.clearWords.length} removed words`}
+              </button>
+            )}
+          </Card>)}
 
-          <Card icon={CircleDashed} title="Missing" count={review.missing.length}>
+          {shows("missing") && (<Card icon={CircleDashed} title="Missing" count={review.missing.length}>
             {review.missing.length === 0 ? (
               <p className={styles.empty}>The message touches every item on our checklist.</p>
             ) : (
               <ul className={styles.list}>
                 {review.missing.map((decision) => (
-                  <Row key={decision.id} id={`missing-${decision.id}`} icon={CircleDashed} tone="bad" title={decision.label} action={<Answer decision={decision} />} />
+                  <Row key={decision.id} id={`missing-${decision.id}`} icon={CircleDashed} tone="bad" title={decision.label} guess={decision.quietGuess} action={<Answer label={decision.label} save={answerTo(review, decision.id)} />} />
                 ))}
               </ul>
             )}
-          </Card>
+          </Card>)}
 
-          {review.quietGuesses.length > 0 && (
-            <Card icon={Lightbulb} title="Easy to assume by mistake">
-              <p className={styles.lead}>The client did not say any of this. Ask before you count on it. These guesses never go into the brief.</p>
-              <ul className={styles.list}>
-                {review.quietGuesses.map(({ decision, guess }) => (
-                  <Row key={decision.id} id={`guess-${decision.id}`} icon={TriangleAlert} tone="muted" title={guess} note={decision.label} />
+        </div>}
+
+        {shows("confirmed") && <div className={styles.stack}>
+          <Card icon={Check} title="Confirmed" count={confirmedCount}>
+            {confirmedCount > 0 && folded && (
+              <button type="button" className={`${ui.button} ${ui.secondary} ${styles.unfold}`} onClick={() => setUnfolded(true)}>
+                <ChevronDown aria-hidden strokeWidth={1.75} /> Show {confirmedCount === 1 ? "the confirmed point" : `${confirmedCount} confirmed points`}
+              </button>
+            )}
+            {confirmedCount === 0 ? (
+              <p className={styles.empty}>
+                Nothing is confirmed yet. {draft.extraction ? "Mark a point as confirmed, or add an answer you already know." : "Add any answer you already know."}
+              </p>
+            ) : (
+              <ul className={`${styles.list} ${folded ? styles.folded : ""}`}>
+                {review.confirmed.map((point) => (
+                  <Row
+                    key={point.id}
+                    {...select(point.id, point.span)}
+                    icon={point.excluded ? Ban : Check}
+                    tone={point.excluded ? "muted" : "ok"}
+                    title={point.excluded ? `Not included: ${draft.edits[point.id] ?? point.text}` : draft.edits[point.id] ?? capitalise(point.text)}
+                    quote={point.quote}
+                    note={draft.edits[point.id] !== undefined ? "In your words." : point.labelledByUser ? "Confirmed by you." : undefined}
+                    action={<UndoButton label={`Mark as unclear: ${point.text}`} hint="Mark unclear" onClick={() => {
+                      // The user's own words go too, so confirming again gives the client's point.
+                      updateDraft((current) => editLine(current, point.id, ""));
+                      announce(`Marked as unclear: ${point.text}`);
+                    }} />}
+                  />
+                ))}
+                {answers.map((decision) => (
+                  <Row
+                    key={decision.id}
+                    id={`answered-${decision.id}`}
+                    icon={UserRound}
+                    tone="muted"
+                    title={`${decision.label}: ${draft.answers[decision.id]}`}
+                    note="Added by you."
+                    action={<UndoButton label={`Remove answer for ${decision.label}`} hint="Remove answer" onClick={() => updateDraft((current) => answerDecision(current, decision.id, ""))} />}
+                  />
                 ))}
               </ul>
-            </Card>
-          )}
-          <div>
-            <a className={`${ui.button} ${ui.primary}`} href="#brief">Open the brief</a>
-          </div>
-        </div>
+            )}
+            {review.droppedCount > 0 && (
+              <p className={`${ui.help} ${styles.sub}`}>
+                {review.droppedCount === 1 ? "One point was" : `${review.droppedCount} points were`} left out, because the AI&apos;s quote is not in the message.
+              </p>
+            )}
+          </Card>
+        </div>}
       </div>
+      {only && (
+        <div className={styles.row}>
+          <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => setOnly(null)}>Show all groups</button>
+        </div>
+      )}
     </main>
   );
 }

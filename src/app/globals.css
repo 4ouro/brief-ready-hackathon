@@ -28,6 +28,7 @@
   --card-pad: 24px;
   --gap: 20px;
   --header: 64px;
+  --page: 1520px;
 }
 
 :root[data-theme="dark"] {
@@ -154,6 +155,30 @@ h1[tabindex="-1"]:focus-visible {
   opacity: 0;
   transform: translateY(8px);
   pointer-events: none;
+}
+
+/* The theme switch draws its own circle, so the browser's cross-fade is off. The new page lies on top. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Paper is always light, and shows only the brief. */
+@media print {
+  /* Without a margin the browser has no room to print the web address and the date on the client's brief. */
+  @page {
+    margin: 0;
+  }
+  :root:root {
+    color-scheme: light;
+  }
+  body {
+    background: none;
+  }
+  body > :not([data-print-sheet]) {
+    display: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,13 +2,14 @@ import "server-only";
 import Anthropic, { APIError } from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
-import { AiAnswerSchema, AiCheckSchema, type Extraction } from "@/lib/contract";
-import { judgeAnswer } from "@/lib/rules/review";
+import { AiAnswerSchema, AiCheckSchema, AiWordingSchema, MAX_QUOTE_LENGTH, type Extraction } from "@/lib/contract";
+import { judgeAnswer, type Question } from "@/lib/rules/review";
+import { addsDetail } from "@/lib/rules/verify";
 import { log } from "./log";
-import { CHECK_INSTRUCTIONS, INSTRUCTIONS } from "./prompt";
+import { CHECK_INSTRUCTIONS, INSTRUCTIONS, REWORD_INSTRUCTIONS } from "./prompt";
 
 const HAIKU = { id: "claude-haiku-5-5", effort: "low", timeoutMs: 12_000, retries: 0 } as const;
-const SONNET = { id: "claude-sonnet-5-6", effort: "medium", timeoutMs: 30_000, retries: 1 } as const;
+const SONNET = { id: "claude-sonnet-5-6", effort: "medium", timeoutMs: 35_000, retries: 1 } as const;
 /** The second look. Always Sonnet, so Haiku never judges its own work. */
 const CHECKER = { id: "claude-sonnet-5-6", effort: "low", timeoutMs: 12_000, retries: 1 } as const;
 type Model = typeof HAIKU | typeof SONNET | typeof CHECKER;
@@ -21,9 +22,20 @@ const READ_MS = 36_000;
 
 const EXTRACT = { step: "extract", system: INSTRUCTIONS, schema: AiAnswerSchema, format: zodOutputFormat(AiAnswerSchema) };
 const CHECK = { step: "check", system: CHECK_INSTRUCTIONS, schema: AiCheckSchema, format: zodOutputFormat(AiCheckSchema) };
+const REWORD = { step: "reword", system: REWORD_INSTRUCTIONS, schema: AiWordingSchema, format: zodOutputFormat(AiWordingSchema) };
 type Task<T> = { step: string; system: string; schema: z.ZodType<T>; format: ReturnType<typeof zodOutputFormat> };
 
 let client: Anthropic | undefined;
+
+/** One very long quote must not cost the whole answer. Its beginning is still the client's own words, and the rules judge only that. */
+function shortenQuotes(json: unknown): unknown {
+  if (!json || typeof json !== "object" || !("points" in json) || !Array.isArray(json.points)) return json;
+  const points = json.points.map((point: { quote?: unknown } | null) =>
+    typeof point?.quote === "string" && point.quote.length > MAX_QUOTE_LENGTH
+      ? { ...point, quote: point.quote.slice(0, MAX_QUOTE_LENGTH).replace(/\s+\S*$/, "") }
+      : point);
+  return { ...json, points };
+}
 
 async function ask<T>(client: Anthropic, task: Task<T>, model: Model, content: string, requestId: string, signal: AbortSignal): Promise<T> {
   const startedAt = Date.now();
@@ -59,7 +71,7 @@ async function ask<T>(client: Anthropic, task: Task<T>, model: Model, content: s
     // The original error quotes the text, so it is left out on purpose.
     throw new Error(`The AI's answer is not valid JSON (${text.length} characters)`);
   }
-  const result = task.schema.safeParse(json);
+  const result = task.schema.safeParse(shortenQuotes(json));
   if (!result.success) {
     throw new Error(`The AI's answer has the wrong shape: ${result.error.issues.slice(0, 5).map((issue) => `${issue.path.join(".")} ${issue.code}`).join(", ")}`);
   }
@@ -132,4 +144,25 @@ export async function extractPoints(message: string, apiKey: string, requestId: 
   }
   if (usable) return checkPoints(message, usable, apiKey, requestId, signal);
   throw new Error("No AI model gave a usable answer", { cause: lastError });
+}
+
+/**
+ * Asks Haiku to fit the wording of the questions to the project. Which questions are asked never changes.
+ * Code throws away a wording that adds a fact, is not a question or grew too long, so that question keeps its own words.
+ */
+export async function rewordQuestions(message: string, questions: Pick<Question, "id" | "text">[], apiKey: string, requestId: string, signal: AbortSignal) {
+  client ??= new Anthropic({ apiKey });
+  try {
+    const answer = await ask(client, REWORD, HAIKU, JSON.stringify({ message, questions }), requestId, signal);
+    const reworded = questions.flatMap(({ id, text: original }) => {
+      const text = answer.questions.find((question) => question.id === id)?.text.replace(/\s+/g, " ");
+      const good = text && text !== original && text.endsWith("?") && text.length <= 300 && !addsDetail(text, `${message}\n${original}`);
+      return good ? [{ id, text }] : [];
+    });
+    log("info", "questions_reworded", { requestId, asked: questions.length, kept: reworded.length });
+    return reworded;
+  } catch (error) {
+    log("error", "ai_reword_failed", { requestId, ...describe(error) });
+    throw new Error("The questions could not be reworded", { cause: error });
+  }
 }

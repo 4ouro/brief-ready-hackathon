@@ -11,6 +11,8 @@ export const refuser = (event: string, requestId: string) =>
     return Response.json({ requestId, error: { code, message } }, { status, headers: { ...NO_STORE, ...extra } });
   };
 
+export type Refuse = ReturnType<typeof refuser>;
+
 /** Browsers always send this header, so another website cannot use our API through a visitor. */
 export function isOtherSite(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site");

@@ -1,6 +1,6 @@
 # BriefReady
 
-A freelancer pastes one client message. BriefReady shows what the client confirmed, what is unclear and what is missing, then gives a brief and a short list of questions to send back.
+A freelancer pastes one client message. BriefReady shows what the client confirmed, what is unclear and what is missing, then gives a brief and a short list of questions to send back. The brief can be copied, saved as PDF or saved with a private link.
 
 ## Run it
 
@@ -23,6 +23,10 @@ It starts with the AI off. To use the AI, set `AI_MODE=on` and `ANTHROPIC_API_KE
 | `npm run test:e2e` | The whole flow in a browser. Run `npm run build` first |
 | `npm run lint`, `npm run typecheck` | Code |
 
+GitHub Actions runs all of these except `test:ai`, plus `npm audit` and a secret scan.
+
+On Windows, start from `C:\` with a capital C. From `c:\` the tests stop with "Cannot read properties of undefined (reading 'config')".
+
 To run the database tests, start a throwaway MongoDB. Never use the address from `.env`:
 
 ```
@@ -33,7 +37,11 @@ Then set `TEST_MONGODB_URI=mongodb://127.0.0.1:27117` and run `npm test`.
 
 ## Read next
 
-[doc/agents.md](doc/agents.md) has the coding rules, [doc/architecture.md](doc/architecture.md) explains how it works, [doc/decisions.md](doc/decisions.md) explains why, and [doc/todo.md](doc/todo.md) lists what is left.
+[doc/handoff.md](doc/handoff.md) says where the work stands, [doc/agents.md](doc/agents.md) has the coding rules, [doc/architecture.md](doc/architecture.md) explains how it works, [doc/decisions.md](doc/decisions.md) explains why, and [doc/todo.md](doc/todo.md) lists what is left.
+
+## Use of AI
+
+The app uses Claude Haiku 5.5 and Claude Sonnet 5.6. Claude Code helped to write the code and tests.
 
 ## Deploy on AWS Amplify
 

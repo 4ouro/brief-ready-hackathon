@@ -42,6 +42,7 @@ function createLimiter(perWindow: number, perDay: number) {
 }
 
 export const takeReview = createLimiter(MAX_PER_WINDOW, MAX_PER_DAY);
+export const takeRewording = createLimiter(MAX_PER_WINDOW, MAX_PER_DAY);
 /** Saving, opening and deleting a project share one count. */
 export const takeProjectCall = createLimiter(30, 2_000);
 

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { ExtractionSchema, MAX_RAW_LENGTH, type Topic } from "@/lib/contract";
-import { DECISION_IDS, PROJECT_TYPES, type Decision, type DecisionId } from "@/lib/rules/decisions";
+import { DECISION_IDS, PROJECT_TYPES, type DecisionId } from "@/lib/rules/decisions";
 import { maskPrivate } from "@/lib/rules/mask";
-import type { Question, Review } from "@/lib/rules/review";
+import { rivalsOf, type Question, type Review } from "@/lib/rules/review";
 
 export const SECTIONS = ["deliver", "features", "purpose", "deadline", "content", "terms", "done", "excluded"] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -43,6 +43,10 @@ export const DraftSchema = z.object({
   clearWords: z.array(z.string()),
   edits: z.record(z.string(), LINE),
   added: z.array(z.object({ id: z.string(), section: z.enum(SECTIONS), text: LINE })),
+  /** Better words for a question, found by the question's own text. A question that changes loses them. */
+  wording: z.record(z.string(), LINE).default({}),
+  /** The user's name for the project. It heads the brief and names the PDF. */
+  name: z.string().max(80).default(""),
 });
 export type Draft = z.infer<typeof DraftSchema>;
 
@@ -59,7 +63,7 @@ export type SavedProject = z.infer<typeof SavedProjectSchema>;
 export function newDraft(message: string, extraction: Draft["extraction"], aiNote: string | null): Draft {
   return {
     version: 1, message, extraction, aiNote,
-    type: null, labels: {}, answers: {}, clearWords: [], edits: {}, added: [],
+    type: null, labels: {}, answers: {}, clearWords: [], edits: {}, added: [], wording: {}, name: "",
   };
 }
 
@@ -70,7 +74,7 @@ export type BriefLine = {
   from: "client" | "edited" | "you";
   quote?: string;
 };
-export type BriefSection = { section: Section; lines: BriefLine[]; open: Decision[] };
+export type BriefSection = { section: Section; lines: BriefLine[]; open: { id: string; label: string }[] };
 
 export const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const answerLineId = (id: DecisionId) => `answer-${id}`;
@@ -97,7 +101,18 @@ export function buildBrief(review: Review, draft: Draft): BriefSection[] {
   return SECTIONS.map((section) => ({
     section,
     lines: lines.get(section)!,
-    open: review.open.filter((decision) => SECTION_OF[decision.id] === section),
+    open: [
+      ...review.open.filter((decision) => SECTION_OF[decision.id] === section).map(({ id, label, said }) => ({
+        id,
+        // The heading already says it when both are the same.
+        label: [label === SECTION_TITLE[section] ? "" : label, said ? `(${said.map((words) => `"${words}"`).join(", ")})` : ""].filter(Boolean).join(" "),
+      })),
+      // In the client's own words, because the AI's words for an unclear point are not proven.
+      // A line the user took out stays out. It is still asked.
+      ...review.loose
+        .filter((point) => point.reason !== "user" && (point.excluded ? "excluded" : SECTION_OF[point.topic]) === section)
+        .map((point) => ({ id: point.id, label: `"${point.quote.replace(/\s+/g, " ")}"` })),
+    ],
   }));
 }
 
@@ -129,23 +144,37 @@ export function answerDecision(draft: Draft, id: DecisionId, text: string): Draf
   return { ...draft, answers };
 }
 
+/** Confirms a point, in the user's own words when given. A point that cannot be true at the same time loses the user's confirmation. */
+export function confirmPoint(draft: Draft, review: Review, id: string, words?: string): Draft {
+  const rivals = rivalsOf(review, id);
+  const labels = Object.fromEntries(Object.entries(draft.labels).filter(([other]) => !rivals.includes(other)));
+  const text = words?.trim();
+  return { ...draft, labels: { ...labels, [id]: "confirmed" }, edits: text ? { ...draft.edits, [id]: text } : draft.edits };
+}
+
 /** The checklist is the first two parts of the brief, so an edit there changes both. */
 export const checklistLines = (brief: BriefSection[]) =>
   brief.filter(({ section }) => section === "deliver" || section === "features").flatMap(({ lines }) => lines);
 
-export function briefAsText(brief: BriefSection[]): string {
+export const openText = (label: string) => (label ? `${label}: To be confirmed` : "To be confirmed");
+export const briefTitle = (name: string) => (name.trim() ? `Project brief: ${name.trim()}` : "Project brief");
+
+export function briefAsText(brief: BriefSection[], name = ""): string {
   const parts = brief
     .filter(({ lines, open }) => lines.length > 0 || open.length > 0)
     .map(({ section, lines, open }) =>
-      [SECTION_TITLE[section], ...lines.map((line) => `- ${line.text}`), ...open.map((decision) => `- ${decision.label}: To be confirmed`)].join("\n"),
+      [SECTION_TITLE[section], ...lines.map((line) => `- ${line.text}`), ...open.map(({ label }) => `- ${openText(label)}`)].join("\n"),
     );
-  return ["Project brief", ...parts].join("\n\n");
+  return [briefTitle(name), ...parts].join("\n\n");
 }
 
 export const checklistAsText = (brief: BriefSection[]) =>
   ["Deliverables checklist", ...checklistLines(brief).map((line) => `[ ] ${line.text}`)].join("\n");
 
 export const TOP_QUESTIONS = 7;
+
+export const withWording = (questions: Question[], draft: Draft): Question[] =>
+  questions.map((question) => ({ ...question, text: draft.wording[question.text] ?? question.text }));
 
 export const questionsAsText = (questions: Question[]) =>
   [

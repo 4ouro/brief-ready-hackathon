@@ -71,7 +71,7 @@ It used to vanish from the brief and from the questions, while the review still 
 
 ## 20. One Ubuntu server instead of AWS Amplify (2026-12-29)
 The pages and the API run together under PM2, behind Caddy, on a server that already runs another app. It is there for the demo and can be removed after it. The owner chose this over pages on Firebase with the API on a server. That split needs two builds, access rules between two addresses, and a replacement for the script protection that changes on every visit. Firebase Hosting can only forward calls to Google's own services.
-**What it costs us:** when the server is down, the whole site is down, and each release takes it offline for about a minute.
+**What it costs us:** when the server is down, the whole site is down, and each release takes it offline for a moment (decision 22).
 **Change if:** the site must stay up during a release, or needs more than one server. The rate limit must be shared first.
 
 ## 21. Code checks what leaves the server, not only the AI (2026-12-30)
@@ -79,3 +79,7 @@ A visitor can write orders to the AI in the message. The AI has no tools, databa
 So the server empties every point that is not in the message, is longer than 200 characters, or copies 8 words in a row from our instructions. The page already hid the first kind, but the raw answer still held it.
 **What it does not catch:** our instructions reworded or translated into short points. They hold no secrets.
 Fail2ban and the firewall do not help here. They see sign-ins and ports, not reviews.
+
+## 22. GitHub checks every push and deploys over SSH (2026-12-30)
+One workflow and one script, no other services. The key GitHub holds can only run `.github/deploy.sh`, and the script only accepts commits that are on `main`. The server builds in a second folder and swaps, because building in the live folder kept the site down for the whole build.
+**What it costs us:** whoever can push to `main` can run code on the server. The variable `DEPLOY` switches deploys off.

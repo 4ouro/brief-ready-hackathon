@@ -149,13 +149,40 @@ sudo -u caddy -H caddy validate --config /etc/caddy/Caddyfile --adapter caddyfil
 
 ## Release an update
 
-The site is down for about a minute, because the build replaces files the running app uses. Do not do this while people are testing.
+Push to `main`. GitHub runs all checks, then puts the commit live (`.github/workflows/ci.yml`). Changes to `doc/` or the README alone do nothing. The server builds in a second folder, so the site is only away for a moment, or until running reviews finish. If the new version does not start, the old one comes back by itself.
 
-```bash
-cd ~/brief-ready && git pull --ff-only && pm2 stop brief-ready && npm ci --include=dev --no-audit --no-fund && nice -n 10 npm run build && pm2 restart brief-ready
+- **Pause deploys**, for example while people test the site: in the repo open Settings, Secrets and variables, Actions, Variables, and set `DEPLOY` to `off`. The checks still run.
+- **Go back:** in the Actions tab open the last good run and choose "Re-run all jobs". Commits before 2026-12-30 have no deploy script. For those, use the steps by hand.
+- **By hand,** on the server: `bash ~/brief-ready/.github/deploy.sh FULL_COMMIT_ID`
+
+Each deploy sets the review counts back to zero.
+
+### Set up once
+
+On your PC, make a key that is only for this, and give GitHub the private half:
+
+```powershell
+ssh-keygen -q -t ed25519 -N '""' -C github-deploy -f "$HOME\.ssh\brief_ready_deploy"
+$env:GH_TOKEN = gh auth token -u Aaditya-4
+cmd /c "gh secret set DEPLOY_KEY -R 4ouro/brief-ready-hackathon < %USERPROFILE%\.ssh\brief_ready_deploy"
+Get-Content "$HOME\.ssh\brief_ready_deploy.pub"
 ```
 
-If a step fails, the site stays down. **To go back**, find the last good commit with `git log --oneline`, run `git switch --detach COMMIT`, then the same line from `pm2 stop` on. `git switch main` returns to normal.
+On the server, allow that key to run the deploy script and nothing else. Paste the public line when asked:
+
+```bash
+cd ~/brief-ready && git pull --ff-only
+read -rp "Public key: " P; case $P in ssh-ed25519\ *) echo "command=\"bash ~/brief-ready/.github/deploy.sh\",restrict $P" >> ~/.ssh/authorized_keys; echo added;; *) echo "NOT A PUBLIC KEY";; esac
+```
+
+Then switch it on, on your PC:
+
+```powershell
+gh variable set DEPLOY -b on -R 4ouro/brief-ready-hackathon
+gh workflow run ci.yml -R 4ouro/brief-ready-hackathon
+```
+
+**Who can push to `main` can run code on this server,** because a build runs the code in the repo.
 
 ## When something is wrong
 
@@ -174,8 +201,9 @@ This removes only our lines from the Caddy file, so later changes for the other 
 sudo sed -i '/^# brief-ready start$/,/^# brief-ready end$/d' /etc/caddy/Caddyfile
 sudo -u caddy -H caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 && sudo systemctl reload caddy && echo "CADDY OK"
 pm2 delete brief-ready; pm2 save --force
+sed -i '/brief-ready\/.github\/deploy.sh/d' ~/.ssh/authorized_keys
 sudo env PATH="$PATH" pm2 unstartup systemd -u aaditya --hp /home/aaditya
-rm -rf ~/brief-ready ~/.ssh/brief_ready ~/.ssh/brief_ready.pub ~/brief-ready-precheck.txt
+rm -rf ~/brief-ready ~/brief-ready-new ~/brief-ready-old ~/.brief-ready-deploy.lock ~/.ssh/brief_ready ~/.ssh/brief_ready.pub ~/brief-ready-precheck.txt
 ```
 
 Then delete the deploy key on GitHub, the Claude key in the Claude Console, and the DNS record if you made one.

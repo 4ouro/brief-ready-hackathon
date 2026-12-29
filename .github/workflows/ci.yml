@@ -1,0 +1,52 @@
+name: Check and deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ["doc/**", "README.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time per branch, so an older commit can never go live after a newer one.
+concurrency:
+  group: ci-${{ github.ref }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+      - run: npm run test:e2e
+
+  deploy:
+    needs: check
+    # Set the repository variable DEPLOY to "on" to deploy. Any other value pauses it, for example while people test the site.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The key can only run .github/deploy.sh on the server. HOST_KEY proves that we reached the right server.
+      - name: Deploy this commit
+        env:
+          HOST: 34.131.203.109
+          HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINgBthunMrg41goD/NnsUvV+1o0fzwxd5fJFY3mnoVB4
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          umask 077
+          echo "$DEPLOY_KEY" > key
+          echo "$HOST $HOST_KEY" > known_hosts
+          ssh -i key -o UserKnownHostsFile=known_hosts -o IdentitiesOnly=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 "aaditya@$HOST" "$GITHUB_SHA"

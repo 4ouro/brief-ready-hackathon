@@ -23,7 +23,8 @@
 - [ ] Spend limit and alert in the Claude Console. It is the only hard stop on cost
 - [ ] If the site ever gets an IPv6 address, count a whole /64 network as one visitor
 - [ ] Ask Anthropic for zero data retention. Without it, the page must keep saying that messages can be kept for a time
-- [ ] Secret scan and `npm audit` in CI
+- [x] Checks and `npm audit` in CI
+- [ ] Secret scan in CI
 
 ## Later, in this order
 - [x] Save a project, server side

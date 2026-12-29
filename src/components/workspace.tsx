@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp, Info, Plus } from "lucide-react";
+import { Info, Plus } from "lucide-react";
 import { animate, domMax, LazyMotion, MotionConfig } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -17,6 +17,8 @@ import { QuestionsView } from "./questions-view";
 import { RequestCard } from "./request-card";
 import { ReviewView } from "./review-view";
 import { OpenSaved, secretIn } from "./saved";
+import { Art } from "./art";
+import { KeptReviews } from "./kept-reviews";
 import { ThemeButton } from "./theme-button";
 import { Card } from "./ui";
 import ui from "./ui.module.css";
@@ -41,7 +43,7 @@ function NewMessageButton({ savedCopies, onStart }: { savedCopies: number; onSta
   const [full, setFull] = useState(false);
   return (
     <>
-      <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => { setFull(false); dialog.current!.showModal(); }}>
+      <button type="button" className={`${ui.button} ${ui.accent}`} onClick={() => { setFull(false); dialog.current!.showModal(); }}>
         <Plus aria-hidden strokeWidth={1.75} /> <span className={styles.newLabel}>New message</span>
       </button>
       <dialog ref={dialog} className={`${styles.dialog} ${styles.wide}`} aria-labelledby="new-title">
@@ -70,10 +72,8 @@ function Waiting({ message, onCancel }: { message: string; onCancel: () => void 
       </div>
       <div className={styles.columns}>
         <RequestCard message={message} />
-        <Card icon={CircleHelp} title="Checking each point against the client's words">
-          <div className={styles.skeleton} aria-hidden>
-            <span /><span /><span /><span /><span /><span />
-          </div>
+        <Card title="Checking each point against the client's words">
+          <Art />
         </Card>
       </div>
     </main>
@@ -99,7 +99,7 @@ export function Workspace({ aiOn, canSave }: { aiOn: boolean; canSave: boolean }
     window.scrollTo(0, 0);
     document.getElementById(screen === "paste" ? "message" : "view-title")?.focus({ preventScroll: true });
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const entering = animate(document.querySelector("main")!, { opacity: [0, 1], y: [12, 0] }, { duration: 0.28, ease: [0.23, 1, 0.32, 1] });
+    const entering = animate(document.querySelectorAll("main > *"), { opacity: [0, 1], y: [12, 0] }, { duration: 0.28, ease: [0.23, 1, 0.32, 1] });
     return () => entering.stop();
   }, [screen]);
   useEffect(() => {
@@ -199,6 +199,7 @@ export function Workspace({ aiOn, canSave }: { aiOn: boolean; canSave: boolean }
             </m.nav>
           )}
           <div className={styles.actions}>
+            {screen === "paste" && kept.length > 0 && <KeptReviews kept={kept} />}
             {showDraft && <NewMessageButton savedCopies={saved.copies.length} onStart={startNew} />}
             <ThemeButton />
           </div>
@@ -218,7 +219,7 @@ export function Workspace({ aiOn, canSave }: { aiOn: boolean; canSave: boolean }
       {waiting !== null ? (
         <Waiting message={waiting} onCancel={() => running.current?.abort()} />
       ) : !showDraft ? (
-        <PasteView aiOn={aiOn} canSave={canSave} kept={kept} startText={startText} onReview={review} />
+        <PasteView aiOn={aiOn} canSave={canSave} startText={startText} onReview={review} />
       ) : view === "#brief" ? (
         <BriefView draft={draft} review={result} brief={brief!} saved={canSave ? saved : null} />
       ) : view === "#questions" ? (

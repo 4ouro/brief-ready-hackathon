@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CircleDashed, FileDown, FileText, Gauge, ListChecks, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, CircleDashed, FileDown, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   briefAsText, checklistAsText, checklistLines, editLine, openText, SECTION_TITLE, withWording,
@@ -132,7 +132,7 @@ export function BriefView({ draft, review, brief, saved }: { draft: Draft; revie
         </div>
       </div>
       <div className={`${styles.columns} ${styles.columnsBrief}`}>
-        <Card icon={FileText} title="Project brief">
+        <Card title="Project brief">
           <div className={styles.name}>
             <label className={ui.help} htmlFor="project-name">Project name, optional</label>
             <input
@@ -167,7 +167,7 @@ export function BriefView({ draft, review, brief, saved }: { draft: Draft; revie
           ))}
         </Card>
         <div className={`${styles.sticky} ${styles.stack}`}>
-          <Card icon={Gauge} title="Ready to quote?">
+          <Card title="Ready to quote?">
             <Settled progress={review.progress} />
             {questions.length > 0 && (
               <>
@@ -181,7 +181,7 @@ export function BriefView({ draft, review, brief, saved }: { draft: Draft; revie
               </>
             )}
           </Card>
-          <Card icon={ListChecks} title="Deliverables checklist" count={checklist.length}>
+          <Card title="Deliverables checklist" count={checklist.length}>
             {checklist.length === 0 ? (
               <p className={styles.empty}>The checklist fills itself from “{SECTION_TITLE.deliver}” and “{SECTION_TITLE.features}”. Confirm a point or add a line there.</p>
             ) : (

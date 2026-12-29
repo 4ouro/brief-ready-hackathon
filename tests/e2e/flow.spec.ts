@@ -133,14 +133,31 @@ test("shows a message with HTML in it as plain text", async ({ page }) => {
   expect(await page.evaluate(() => "hacked" in window)).toBe(false);
 });
 
+test("the first screen fits the window, so nobody has to scroll", async ({ page }) => {
+  await page.goto("/");
+  for (const [width, height] of [[1705, 896], [1920, 1080], [1366, 650], [1024, 768], [390, 664]] as const) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => document.documentElement.scrollHeight), `${width}x${height}`).toBeLessThanOrEqual(height);
+    await expect(page.getByRole("button", { name: "Review message" })).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("nothing is wider than the screen", async ({ page }) => {
   await answerWith(page, 200, { extraction: EXTRACTION });
-  await page.setViewportSize({ width: 360, height: 740 });
   await review(page);
-  for (const hash of ["#review", "#brief", "#questions"]) {
-    await page.evaluate((next) => (location.hash = next), hash);
-    await expect(page.locator(`a[href="${hash}"][aria-current]`)).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  // Small phone, phone, phone on its side, tablet, laptop, large monitor. Then a phone with text at 200%.
+  const sizes: [number, number, number?][] = [[320, 568], [375, 812], [667, 375], [768, 1024], [1240, 800], [1920, 1080], [375, 812, 200]];
+  for (const [width, height, text = 100] of sizes) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((percent) => (document.documentElement.style.fontSize = `${percent}%`), text);
+    for (const hash of ["#review", "#brief", "#questions"]) {
+      await page.evaluate((next) => (location.hash = next), hash);
+      await expect(page.locator(`a[href="${hash}"][aria-current]`)).toBeVisible();
+      const found = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, header: document.querySelector("header")!.offsetHeight }));
+      expect(found.width, `${width}px, text ${text}%, ${hash}`).toBeLessThanOrEqual(width);
+      // Two rows on phones, one row on everything wider.
+      if (text === 100) expect(found.header, `header at ${width}px, ${hash}`).toBeLessThanOrEqual(width < 640 ? 125 : 72);
+    }
   }
 });
 
@@ -472,22 +489,32 @@ test("keeps a review, starts a new one, and opens or deletes the old one", async
   await expect(page.getByLabel("Paste one message")).toBeFocused();
   await expect(page.getByLabel("Paste one message")).toHaveValue("");
   const list = page.getByRole("region", { name: /^Your reviews/ });
+  const openList = () => page.getByRole("button", { name: /^Your reviews/ }).click();
   await page.reload();
+  await openList();
   await expect(list.getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   // A second review does not touch the first.
   await page.getByLabel("Paste one message").fill("Please design a logo for our bike shop");
   await page.getByRole("button", { name: "Check without AI" }).click();
   await start("Keep it and start new");
+  await openList();
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await list.getByRole("button", { name: /^We need a modern website/ }).click();
   await expect(page.getByRole("region", { name: /^Unclear/ })).toContainText("5 pages");
   await expect(page.getByRole("region", { name: /^Unclear/ })).toContainText("You marked this as unclear.");
 
   await start("Keep it and start new");
+  await openList();
   await list.getByRole("button", { name: /^Delete review: Please design a logo/ }).click();
   await page.getByRole("button", { name: "Delete it", exact: true }).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);
+  // The list and its button go away with the last review.
+  await list.getByRole("button", { name: /^Delete review/ }).click();
+  await page.getByRole("button", { name: "Delete it", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Your reviews/ })).toBeHidden();
+  await expect(page.getByLabel("Paste one message")).toBeFocused();
   expect(problems).toEqual([]);
 });
 
@@ -523,5 +550,6 @@ test("a removed word comes back, and a link keeps the open review", async ({ pag
   await expect(page.getByLabel("Full message")).toHaveText("A poster for our school fair");
   await page.getByRole("button", { name: "New message" }).click();
   await page.getByRole("button", { name: "Delete it and start new" }).click();
+  await page.getByRole("button", { name: /^Your reviews/ }).click();
   await expect(page.getByRole("region", { name: /^Your reviews/ })).toContainText("We need a modern website");
 });

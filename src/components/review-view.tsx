@@ -211,7 +211,7 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
         </div>
 
         {only !== "confirmed" && <div className={styles.stack}>
-          {shows("unclear") && (<Card icon={CircleHelp} title="Unclear" count={unclearCount}>
+          {shows("unclear") && (<Card title="Unclear" count={unclearCount}>
             {unclearCount === 0 && <p className={styles.empty}>Nothing unclear was found.</p>}
             {review.unclear.length + review.mentions.length > 0 && (
               <ul className={styles.list}>
@@ -294,7 +294,7 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
             )}
           </Card>)}
 
-          {shows("missing") && (<Card icon={CircleDashed} title="Missing" count={review.missing.length}>
+          {shows("missing") && (<Card title="Missing" count={review.missing.length}>
             {review.missing.length === 0 ? (
               <p className={styles.empty}>The message touches every item on our checklist.</p>
             ) : (
@@ -309,7 +309,7 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
         </div>}
 
         {shows("confirmed") && <div className={styles.stack}>
-          <Card icon={Check} title="Confirmed" count={confirmedCount}>
+          <Card title="Confirmed" count={confirmedCount}>
             {confirmedCount > 0 && folded && (
               <button type="button" className={`${ui.button} ${ui.secondary} ${styles.unfold}`} onClick={() => setUnfolded(true)}>
                 <ChevronDown aria-hidden strokeWidth={1.75} /> Show {confirmedCount === 1 ? "the confirmed point" : `${confirmedCount} confirmed points`}

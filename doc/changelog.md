@@ -1,6 +1,10 @@
 # Changelog
 
 ## 2026-12-30
+- New look on every screen: a sage panel in an off-white frame, heavy titles, thin lines, square corners and one lilac accent. Our own drawing on the first screen (decision 34).
+- The first screen fits the window without scrolling. Kept reviews moved to a button in the header.
+- Works from 320px phones to large monitors, on a phone on its side, and with text at 200%. Four columns in the review from 1800px (decision 33).
+- Fixed: the screen links and the header broke into uneven rows on small phones and between 640 and 740px. "Confirmed" ran out of its tile. The page scrolled sideways with large text.
 - Wider screens: three columns in the review, a brief that reads like a document, and the client's message beside the questions.
 - "Add answer" on every open item, in the review and in the brief. "Copy questions" in the review.
 - Fixed: "I don't have a logo yet" was missing from the brief and the questions when another question on its topic was open.

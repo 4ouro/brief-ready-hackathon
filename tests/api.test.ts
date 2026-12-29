@@ -1,7 +1,7 @@
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { ReviewErrorSchema, ReviewSuccessSchema, type ExtractedPoint } from "@/lib/contract";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ReviewErrorSchema, ReviewSuccessSchema, RewordSuccessSchema, type ExtractedPoint } from "@/lib/contract";
 import { buildReview } from "@/lib/rules/review";
 import { MAX_PER_ADDRESS_PER_DAY, MAX_PER_DAY, MAX_PER_WINDOW, takeReview } from "@/server/limit";
 
@@ -284,6 +284,61 @@ it("opens the limit again after the window, and has a daily limit for everyone",
   for (let i = MAX_PER_WINDOW + 1; i < MAX_PER_DAY; i++) takeReview(`v${i}`, start);
   expect(takeReview("new", start)).toMatchObject({ ok: false, reason: "daily_limit", retryAfterSeconds: 86_400 });
   expect(takeReview("new", start + 86_400_000).ok).toBe(true);
+});
+
+it("keeps an answer with one very long quote or many points", async () => {
+  const long = `we need a website ${"with many small details ".repeat(40)}`.trim();
+  answers = [points({ quote: long }, ...Array.from({ length: 120 }, () => ({ topic: "background" as const, text: "small details", quote: "small details" })))];
+  const response = await post({ message: `Hello, ${long}` });
+  expect(response.status).toBe(200);
+  const { extraction } = ReviewSuccessSchema.parse(await response.json());
+  expect(extraction.points).toHaveLength(121);
+  expect(long.startsWith(extraction.points[0]!.quote)).toBe(true);
+});
+
+describe("rewording the questions", () => {
+  const QUESTIONS = [
+    { id: "content", text: "Who will supply the text and images: you, me, or a mix of both?" },
+    { id: "revisions", text: "How many rounds of changes do you expect?" },
+    { id: "deadline", text: "When do you need this finished?" },
+  ];
+  const ask = async (body: unknown, headers: Record<string, string> = {}) => {
+    const { POST: reword } = await import("@/app/api/questions/route");
+    return reword(new Request("http://localhost/api/questions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": `10.2.0.${visitor}`, ...headers },
+      body: JSON.stringify(body),
+    }));
+  };
+
+  it("keeps a better wording, and drops one that adds a fact, asks nothing or belongs to no question", async () => {
+    answers = [says(JSON.stringify({ questions: [
+      { id: "content", text: "Who will send the photos and text for your bakery website: you, me, or both?" },
+      { id: "revisions", text: "Are two rounds of changes enough?" },
+      { id: "deadline", text: "Tell me the date." },
+      { id: "extra", text: "What is your budget?" },
+    ] }))];
+    const response = await ask({ message: `${MESSAGE} Mail owner@bakery.com`, questions: QUESTIONS });
+    expect(response.status).toBe(200);
+    expect(RewordSuccessSchema.parse(await response.json()).questions.map(({ id }) => id)).toEqual(["content"]);
+    expect(calls[0]!.body.model).toBe("claude-haiku-5-5");
+    expect(JSON.stringify(calls[0]!.body)).not.toContain("owner@");
+    expect(logs.join()).not.toContain("bakery");
+  });
+  it("refuses another website, a wrong shape and an AI that is off", async () => {
+    expect((await ask({ message: MESSAGE, questions: QUESTIONS }, { "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect((await ask({ message: MESSAGE, questions: [] })).status).toBe(400);
+    vi.stubEnv("AI_MODE", "off");
+    expect(await codeOf(await ask({ message: MESSAGE, questions: QUESTIONS }))).toBe("ai_off");
+    expect(calls).toHaveLength(0);
+  });
+  it("answers 502 when the AI fails, and limits one visitor", async () => {
+    for (let i = 0; i < MAX_PER_WINDOW; i++) {
+      answers = [fails(400)];
+      expect((await ask({ message: MESSAGE, questions: QUESTIONS })).status).toBe(502);
+    }
+    expect((await ask({ message: MESSAGE, questions: QUESTIONS })).status).toBe(429);
+  });
 });
 
 it("stops one visitor from using up the day for everyone", () => {

@@ -1,18 +1,23 @@
 "use client";
 
-import { CircleHelp, Info, Moon, Plus, Sun } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { newDraft, type Draft } from "@/lib/draft";
-import { requestReview } from "./request-review";
+import { CircleHelp, Info, Plus } from "lucide-react";
+import { animate, domMax, LazyMotion, MotionConfig } from "motion/react";
+import * as m from "motion/react-m";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { buildBrief, newDraft, type Draft } from "@/lib/draft";
+import { requestReview } from "./api";
 import { maskPrivate } from "@/lib/rules/mask";
 import { buildReview } from "@/lib/rules/review";
 import { announce } from "./announce";
 import { BriefView } from "./brief-view";
-import { saveDraft, updateDraft, useDraft } from "./draft-store";
+import { keepDraft, keepPending, saveDraft, updateDraft, useDraft } from "./draft-store";
 import { PasteView } from "./paste-view";
+import { PrintSheet } from "./print-sheet";
 import { QuestionsView } from "./questions-view";
 import { RequestCard } from "./request-card";
 import { ReviewView } from "./review-view";
+import { OpenSaved, secretIn } from "./saved";
+import { ThemeButton } from "./theme-button";
 import { Card } from "./ui";
 import ui from "./ui.module.css";
 import styles from "./workspace.module.css";
@@ -28,45 +33,29 @@ function subscribeToHash(listener: () => void) {
   return () => window.removeEventListener("hashchange", listener);
 }
 /** The open screen lives in the address, so the browser's back button works. */
-function useView() {
-  const hash = useSyncExternalStore(subscribeToHash, () => location.hash, () => "");
-  return VIEWS.some((view) => view.hash === hash) ? hash : "#review";
-}
+const useHash = () => useSyncExternalStore(subscribeToHash, () => location.hash, () => "");
 
-function ThemeButton() {
-  function toggle() {
-    const root = document.documentElement;
-    const dark = root.dataset.theme !== "dark";
-    if (dark) root.dataset.theme = "dark";
-    else delete root.dataset.theme;
-    try {
-      localStorage.setItem("briefready.theme", dark ? "dark" : "light");
-    } catch (error) {
-      console.warn("The theme was not saved", error);
-    }
-  }
-  return (
-    <button type="button" className={`${ui.button} ${ui.iconOnly}`} aria-label="Switch between light and dark" onClick={toggle}>
-      <Moon aria-hidden strokeWidth={1.75} className="light-only" />
-      <Sun aria-hidden strokeWidth={1.75} className="dark-only" />
-    </button>
-  );
-}
-
-function NewMessageButton({ onConfirm }: { onConfirm: () => void }) {
+/** Starts a new message. The open review is kept on the list, unless the user wants it gone. */
+function NewMessageButton({ savedCopies, onStart }: { savedCopies: number; onStart: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [full, setFull] = useState(false);
   return (
     <>
-      <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => dialog.current!.showModal()}>
-        <Plus aria-hidden strokeWidth={1.75} /> New message
+      <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={() => { setFull(false); dialog.current!.showModal(); }}>
+        <Plus aria-hidden strokeWidth={1.75} /> <span className={styles.newLabel}>New message</span>
       </button>
-      <dialog ref={dialog} className={styles.dialog} aria-labelledby="new-title">
-        <h2 id="new-title">Delete this review?</h2>
-        <p>The message, your brief and your changes will be removed from this browser. This cannot be undone.</p>
-        <form method="dialog" className={styles.row}>
-          <button className={`${ui.button} ${ui.secondary}`}>Keep it</button>
-          <button className={`${ui.button} ${ui.primary}`} onClick={onConfirm}>Delete and start new</button>
-        </form>
+      <dialog ref={dialog} className={`${styles.dialog} ${styles.wide}`} aria-labelledby="new-title">
+        <h2 id="new-title">Start a new message</h2>
+        <p>
+          Do you want to keep this review? You can open it again from the first screen, with all your changes.
+          {savedCopies > 0 && " Deleting it here does not delete the copies you saved with a link."}
+        </p>
+        {full && <p className={ui.error} role="alert">This browser has no room to keep another review. Save it with a link or as a PDF first, or delete it.</p>}
+        <div className={styles.row}>
+          <button type="button" className={`${ui.button} ${ui.quiet}`} onClick={() => dialog.current!.close()}>Cancel</button>
+          <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onStart}>Delete it and start new</button>
+          <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => (keepDraft() ? onStart() : setFull(true))}>Keep it and start new</button>
+        </div>
       </dialog>
     </>
   );
@@ -91,9 +80,11 @@ function Waiting({ message, onCancel }: { message: string; onCancel: () => void 
   );
 }
 
-export function Workspace({ aiOn }: { aiOn: boolean }) {
-  const { draft, problem, unreadable } = useDraft();
-  const view = useView();
+export function Workspace({ aiOn, canSave }: { aiOn: boolean; canSave: boolean }) {
+  const { draft, saved, kept, problem, unreadable } = useDraft();
+  const hash = useHash();
+  const view = VIEWS.some((item) => item.hash === hash) ? hash : "#review";
+  const secret = secretIn(hash);
   const [waiting, setWaiting] = useState<string | null>(null);
   const [startText, setStartText] = useState("");
   const running = useRef<AbortController | null>(null);
@@ -101,12 +92,15 @@ export function Workspace({ aiOn }: { aiOn: boolean }) {
   // A new screen starts at the top, and screen readers hear its title. The first screen is left alone.
   const screen = waiting !== null ? "waiting" : draft ? view : "paste";
   const lastScreen = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const changed = lastScreen.current !== null && lastScreen.current !== screen;
     lastScreen.current = screen;
     if (!changed) return;
     window.scrollTo(0, 0);
     document.getElementById(screen === "paste" ? "message" : "view-title")?.focus({ preventScroll: true });
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const entering = animate(document.querySelector("main")!, { opacity: [0, 1], y: [12, 0] }, { duration: 0.28, ease: [0.23, 1, 0.32, 1] });
+    return () => entering.stop();
   }, [screen]);
   useEffect(() => {
     const events = new AbortController();
@@ -146,9 +140,15 @@ export function Workspace({ aiOn }: { aiOn: boolean }) {
     running.current = controller;
     setStartText(text);
     setWaiting(message);
+    if (!retried) keepPending(message);
     try {
-      const { extraction, problem: aiProblem } = await requestReview(message, controller.signal);
-      if (!retried) saveDraft(newDraft(message, extraction, aiProblem));
+      const { data: extraction, problem: aiProblem } = await requestReview(message, controller.signal);
+      if (!retried) {
+        // Another tab can have finished a review meanwhile. It goes on the list and is not overwritten.
+        keepDraft();
+        saveDraft(newDraft(message, extraction, aiProblem));
+        keepPending(null);
+      }
       else {
         updateDraft((current) => {
           const same = current.message === retried.message && JSON.stringify(current.extraction) === JSON.stringify(retried.extraction);
@@ -171,27 +171,35 @@ export function Workspace({ aiOn }: { aiOn: boolean }) {
   }
 
   function startNew() {
+    keepPending(null);
     setStartText("");
     history.replaceState(null, "", location.pathname);
     saveDraft(null);
   }
 
   const result = draft && buildReview(draft.message, draft.extraction, draft);
+  const brief = result && buildBrief(result, draft);
   const showDraft = draft && result && waiting === null;
   return (
-    <>
+    <LazyMotion features={domMax} strict>
+    <MotionConfig reducedMotion="user" transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}>
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <span className={styles.brand}>BriefReady</span>
           {showDraft && (
-            <nav className={styles.tabs} aria-label="Screens">
-              {VIEWS.map(({ hash, label }) => (
-                <a key={hash} href={hash} aria-current={hash === view ? "page" : undefined}>{label}</a>
+            // The header stays in place while the page scrolls, so its moving parts are measured from the header.
+            <m.nav layoutRoot className={styles.tabs} aria-label="Screens">
+              {VIEWS.map((item, index) => (
+                <a key={item.hash} href={item.hash} aria-current={item.hash === view ? "page" : undefined}>
+                  {item.hash === view && <m.span layoutId="current-step" className={styles.current} />}
+                  <span aria-hidden className={styles.step}>{index + 1}</span>
+                  <span>{item.label}</span>
+                </a>
               ))}
-            </nav>
+            </m.nav>
           )}
           <div className={styles.actions}>
-            {showDraft && <NewMessageButton onConfirm={startNew} />}
+            {showDraft && <NewMessageButton savedCopies={saved.copies.length} onStart={startNew} />}
             <ThemeButton />
           </div>
         </div>
@@ -210,14 +218,17 @@ export function Workspace({ aiOn }: { aiOn: boolean }) {
       {waiting !== null ? (
         <Waiting message={waiting} onCancel={() => running.current?.abort()} />
       ) : !showDraft ? (
-        <PasteView aiOn={aiOn} startText={startText} onReview={review} />
+        <PasteView aiOn={aiOn} canSave={canSave} kept={kept} startText={startText} onReview={review} />
       ) : view === "#brief" ? (
-        <BriefView draft={draft} review={result} />
+        <BriefView draft={draft} review={result} brief={brief!} saved={canSave ? saved : null} />
       ) : view === "#questions" ? (
-        <QuestionsView review={result} />
+        <QuestionsView draft={draft} review={result} aiOn={aiOn} />
       ) : (
         <ReviewView draft={draft} review={result} onRetry={aiOn ? () => review(draft.message, true, draft) : null} />
       )}
-    </>
+      {showDraft && <PrintSheet brief={brief!} name={draft.name} />}
+      {secret && <OpenSaved key={secret} secret={secret} />}
+    </MotionConfig>
+    </LazyMotion>
   );
 }

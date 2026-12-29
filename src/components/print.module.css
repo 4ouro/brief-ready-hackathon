@@ -1,0 +1,40 @@
+.sheet {
+  display: none;
+}
+@media print {
+  .sheet {
+    display: block;
+    /* The page itself has no margin (globals.css), so this is the margin, repeated on every page. */
+    padding: 18mm;
+    box-decoration-break: clone;
+    color: #000;
+    font-size: 11pt;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .sheet h1 {
+    font-size: 22pt;
+  }
+  .sheet h2 {
+    margin: 18pt 0 4pt;
+    font-size: 13pt;
+    break-after: avoid;
+  }
+  .sheet ul {
+    padding-left: 16pt;
+    list-style: disc;
+  }
+  .sheet li {
+    break-inside: avoid;
+  }
+  .open {
+    color: #555;
+  }
+  .sheet .checklist {
+    padding-left: 0;
+    list-style: none;
+  }
+  .checklist li::before {
+    content: "\2610\00a0\00a0";
+  }
+}

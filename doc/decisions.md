@@ -83,3 +83,36 @@ Fail2ban and the firewall do not help here. They see sign-ins and ports, not rev
 ## 22. GitHub checks every push and deploys over SSH (2026-12-30)
 One workflow and one script, no other services. The key GitHub holds can only run `.github/deploy.sh`, and the script only accepts commits that are on `main`. The server builds in a second folder and swaps, because building in the live folder kept the site down for the whole build.
 **What it costs us:** whoever can push to `main` can run code on the server. The variable `DEPLOY` switches deploys off.
+
+## 23. Motion for movement, the browser for the theme (2026-12-30)
+The owner asked for motion.dev. New dependency: `motion`. It moves rows between groups, the current step and the counts. We load it with `LazyMotion` in strict mode, so only `m` parts can be used.
+The first screen has no `m` parts: they write a `style` attribute into the server's HTML, which our security policy blocks. The theme circle uses the browser's View Transitions, because Motion cannot animate a whole page change. Without support it switches at once.
+
+## 24. PDF through the browser's print window, not S3
+The problem statement planned a private S3 bucket. The owner chose the browser on 2026-12-30. Nothing is stored, no AWS access is needed, and every language prints. A PDF library would need its own fonts for that.
+**What it costs us:** one more step, choosing "Save as PDF" in the window.
+
+## 25. A partial answer leaves the rest open
+"I will send the photos" used to settle all content. Now the text is still asked. The same goes for one named page, and for a "no" that names nothing, such as "no German version". See `stillOpen` in `src/lib/rules/decisions.ts`.
+
+## 26. Unclear wishes stand in the brief as "To be confirmed"
+In the client's own words, because the AI's words for an unclear point are not proven. A line the user removed stays out.
+
+## 27. Long specifications give one point for each list
+A real post of 6,000 characters gave one point for each bullet and ran out of time. The first AI now groups lists. The rules and the second AI check the group like any other point.
+
+## 28. We stay on the Anthropic API
+Confirmed by the owner on 2026-12-30. The problem statement still promises Amazon Bedrock and no sharing with the model maker, so that text must change before submitting.
+
+## 29. A new message does not delete the old review (2026-12-30)
+There was one draft, so "New message" meant deleting it, and "Keep it" only closed the window. Now the review goes on a list in this browser, shown on the first screen. Opening a saved link does the same with the open review. Nothing is dropped by itself when storage is full: the page says so.
+
+## 30. "8 pages, not 5" confirms 8 (2026-12-30)
+It used to confirm neither, and the owner chose to change that. Code accepts a correction only when one sentence names the new and the old value, with no doubt, choice, limit or question in it, and the old value does not come back later. The second AI must still agree. "5 pages. Actually 8 pages." has no such sentence, so it stays a contradiction that we ask about. See `correctionAt` in `src/lib/rules/verify.ts`.
+
+## 31. The user's own words can settle an unclear point
+"Mark confirmed" made no sense for "I don't have a logo yet". Now an unclear point also takes an answer, and the brief marks it as the user's. Confirming one side of a contradiction takes the confirmation away from the other.
+
+## 32. The saved link is for the team, the PDF for the client
+The link shows the client's message and the review, and anyone who has it can delete the project. The page says so. A link that shows only the brief would be a new feature.
+The PDF page has no margin of its own, so browsers do not print our web address and the date on it. An optional project name heads the PDF and names the file. Drafts saved before this have an empty name.

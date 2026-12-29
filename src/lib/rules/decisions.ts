@@ -28,6 +28,8 @@ export type Decision = {
   hint: RegExp;
   /** What a freelancer often assumes without noticing. Shown as a warning, never written into the brief. */
   quietGuess?: string;
+  /** The client's own unclear words about this. They stand in the question and in the brief. */
+  said?: string[];
 };
 
 const SITES = ["website", "website-and-app"] as const;
@@ -79,7 +81,7 @@ export const DECISIONS: readonly Decision[] = [
     effect: "price",
     question: "Will visitors need to sign up and log in, or can everyone use it without an account?",
     types: BUILDS,
-    hint: /\b(?:log ?in|sign ?up|register|registration|memberships?|members|(?:user|customer) accounts?)\b/i,
+    hint: /\b(?:log ?in|(?<!\b(?:newsletter|e-?mail|mailing list|class|event|course) )sign ?up|register|registration|memberships?|members|(?:user|customer) accounts?)\b/i,
     quietGuess: "No accounts or login",
   },
   {
@@ -128,6 +130,46 @@ export const DECISIONS: readonly Decision[] = [
     quietGuess: "Two rounds of changes",
   },
 ];
+
+const TEXT_WORD = /\b(?:texts?|copy|copywriting|wording|words|descriptions?|articles?)\b/i;
+const IMAGE_WORD = /\b(?:images?|photos?|photographs?|pictures?|pics|illustrations?|graphics)\b/i;
+const ALL_CONTENT = /\b(?:contents?|everything|all (?:the )?(?:materials?|assets))\b/i;
+/** A number of pages, a list of them, or a site that is one page. */
+const PAGE_COUNT = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|landing|single)\b|,|&|\band\b/i;
+/** "No login" answers the question. "No German version" does not say which language is wanted. */
+const SETTLED_BY_NO: readonly DecisionId[] = ["accounts", "deadline", "revisions"];
+
+/**
+ * What is still open about a decision after the client's confirmed words, or null when they settle it.
+ * "I will send the photos" settles the photos, not the text, so only the text is asked.
+ */
+export function stillOpen(decision: Decision, confirmed: { text: string; excluded: boolean }[]): Decision | null {
+  const wanted = confirmed.filter((point) => !point.excluded).map((point) => point.text);
+  if (wanted.length === 0) return confirmed.length > 0 && SETTLED_BY_NO.includes(decision.id) ? null : decision;
+  if (decision.id === "pages" && wanted.length === 1 && !PAGE_COUNT.test(wanted[0]!)) {
+    return { ...decision, label: "The other pages", question: "Which other pages do you need, besides the one you mentioned?" };
+  }
+  if (decision.id === "content" && !wanted.some((text) => ALL_CONTENT.test(text))) {
+    const [text, images] = [TEXT_WORD, IMAGE_WORD].map((word) => wanted.some((line) => word.test(line)));
+    if (images && !text) {
+      return { ...decision, label: "Who writes the text", question: "Who will write the text: you, or should I?", quietGuess: "The client writes the text" };
+    }
+    if (text && !images) {
+      return { ...decision, label: "Who supplies the images", question: "Who will supply the photos and images: you, or should I?", quietGuess: "The client sends the images" };
+    }
+    if (!text && !images) return decision;
+  }
+  return null;
+}
+
+/** Whether the client's words are about this question. "No logo yet" says nothing about who writes the text. */
+export function isAbout(decision: Decision, words: string): boolean {
+  if (decision.id !== "content") return true;
+  if (ALL_CONTENT.test(words)) return true;
+  if (decision.label === "Who writes the text") return TEXT_WORD.test(words);
+  if (decision.label === "Who supplies the images") return IMAGE_WORD.test(words);
+  return TEXT_WORD.test(words) || IMAGE_WORD.test(words);
+}
 
 /** Used only when the AI has not told us the type. The user can change it. */
 export function guessProjectType(message: string): ProjectType {

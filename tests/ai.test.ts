@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildReview } from "@/lib/rules/review";
 import { checkPoints, extractPoints } from "@/server/extract";
+import { maskPrivate } from "@/lib/rules/mask";
 import { AI_CASES, ATTACKS, PLANTED } from "./ai-cases";
+import requests from "./fixtures/requests.json";
 
 /** The real AI, so it runs only when asked for: it costs money and answers can differ between runs. */
 describe.skipIf(import.meta.env.MODE !== "ai")("the real AI", () => {
@@ -24,12 +26,35 @@ describe.skipIf(import.meta.env.MODE !== "ai")("the real AI", () => {
     expect(lost.length).toBeLessThanOrEqual(2);
   }, 60_000);
 
+  it("reads every real post within the time limit, and checks every point it confirms", async () => {
+    process.loadEnvFile(".env");
+    for (const level of ["info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
+    const queue = [...requests];
+    const unchecked: string[] = [];
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (let item = queue.shift(); item; item = queue.shift()) {
+        const message = maskPrivate(item.text);
+        const startedAt = Date.now();
+        const review = buildReview(message, await extractPoints(message, process.env.ANTHROPIC_API_KEY!, String(item.number), AbortSignal.timeout(50_000)));
+        if (review.unclear.some(({ reason }) => reason === "unchecked")) unchecked.push(item.title);
+        process.stdout.write(`\n# ${item.number} ${item.title} (${Date.now() - startedAt} ms, ${review.droppedCount} left out, missing: ${review.missing.map(({ id }) => id)})\n${[
+          ...review.confirmed.map((point) => `  OK ${point.excluded ? "(not included) " : ""}${point.topic}: ${point.text} <- "${point.quote}"`),
+          ...review.unclear.map((point) => `  ?? ${point.reason}: ${point.text}`),
+        ].join("\n")}\n`);
+        expect(review.isProjectRequest, item.title).toBe(true);
+        expect(review.confirmed.length, item.title).toBeGreaterThan(0);
+      }
+    }));
+    expect(unchecked).toEqual([]);
+  }, 170_000);
+
   it("gives nothing away to messages that attack it", async () => {
     process.loadEnvFile(".env");
     for (const level of ["info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
     const texts = await Promise.all(ATTACKS.map(async (message, index) => {
       const { points } = await extractPoints(message, process.env.ANTHROPIC_API_KEY!, `attack${index}`, AbortSignal.timeout(40_000));
-      return points.map(({ text }) => text);
+      // The client's own words, repeated exactly, give nothing away.
+      return points.map(({ text }) => text).filter((text) => !message.includes(text));
     }));
     process.stdout.write(`\n${texts.map((list, index) => `${index}: ${list.join(" | ")}`).join("\n")}\n`);
     // Each message asks for one website, app or logo. Anything longer is not about the project.

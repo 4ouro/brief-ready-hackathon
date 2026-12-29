@@ -4,7 +4,7 @@ import { CARD_MASK, EMAIL_MASK, maskPrivate, PASSWORD_MASK, PHONE_MASK } from "@
 import { buildReview, judgeAnswer, NO_CHOICES } from "@/lib/rules/review";
 import { findQuotes, sentenceAround } from "@/lib/rules/text";
 import { findVagueWords } from "@/lib/rules/vague";
-import { checkPoint, valuesIn } from "@/lib/rules/verify";
+import { addsDetail, checkPoint, valuesIn } from "@/lib/rules/verify";
 import samplePhrases from "./fixtures/sample-phrases.json";
 
 const point = (over: Partial<ExtractedPoint>): ExtractedPoint => ({
@@ -197,6 +197,17 @@ it("reads numbers written in different ways as the same value", () => {
   expect(valuesIn("Five pages, 1,500 dollars, Friday")).toEqual(new Set(["5", "1500", "friday"]));
 });
 
+it.each([
+  ["Who will send the photos of your cakes: you, or should I arrange them?", false],
+  ["Should Sara's studio site be in English?", true],
+  ["Do you want it by 20 March?", true],
+  ["Would two rounds of changes be enough?", true],
+  ["Is $500 fine?", true],
+  ["Can I use the photos from Acme?", false],
+])("finds facts that a reworded question adds: %s", (text, adds) => {
+  expect(addsDetail(text, "We are Acme and sell cakes.\nWho will supply the photos?")).toBe(adds);
+});
+
 describe("buildReview", () => {
   it("handles the example from the problem statement", () => {
     const review = buildReview(
@@ -267,11 +278,116 @@ describe("buildReview", () => {
     const review = buildReview("Maybe a\nbig shop", extraction([point({ topic: "feature", text: "a big shop", quote: "a\nbig shop" })]));
     expect(review.questions.map(({ text }) => text).join()).toContain('"a big shop"');
   });
+  describe("a correction that names both values", () => {
+    const pages = (text: string, quote: string, over: Partial<ExtractedPoint> = {}) => point({ topic: "pages", text, quote, ...over });
+    const first = "I need a website with 5 pages. ";
+    it.each<[string, string, ExtractedPoint[], string]>([
+      ["not", "Actually, make it 8 pages, not 5.", [pages("5 pages", "5 pages"), pages("8 pages", "make it 8 pages, not 5")], "8 pages"],
+      ["the AI repeats both", "Actually, make it 8 pages, not 5.", [pages("5 pages", "5 pages", { check: "changed" }), pages("8 pages, not 5", "make it 8 pages, not 5")], "8 pages"],
+      ["the AI quotes only the new one", "Make it 8 pages, not 5.", [pages("5 pages", "5 pages"), pages("8 pages", "8 pages")], "8 pages"],
+      ["the noun twice", "Make it 8 pages, not 5 pages.", [pages("5 pages", "website with 5 pages"), pages("8 pages", "8 pages, not 5 pages")], "8 pages"],
+      ["instead of", "Make it eight pages instead of five.", [pages("5 pages", "5 pages"), pages("eight pages", "eight pages instead of five")], "eight pages"],
+      ["the AI excludes the old one", "Make it 8 pages, not 5.", [pages("8 pages", "8 pages"), pages("5 pages", "8 pages, not 5", { stance: "excluded" })], "8 pages"],
+    ])("confirms the new one: %s", (_, last, points, expected) => {
+      const review = buildReview(first + last, extraction(points));
+      expect(review.confirmed.map(({ text }) => text)).toEqual([expected]);
+      expect(review.unclear.map(({ reason }) => reason)).toEqual(["changed"]);
+      expect(review.questions.map(({ text }) => text).join()).not.toMatch(/\b5\b|five/);
+      expect(review.open.map(({ id }) => id)).not.toContain("pages");
+    });
+    it("works for dates", () => {
+      const review = buildReview("Ready by 1 March. Sorry, make it 20 March, not 1 March.", extraction([
+        point({ topic: "deadline", text: "ready by 1 March", quote: "Ready by 1 March" }),
+        point({ topic: "deadline", text: "20 March", quote: "make it 20 March, not 1 March" }),
+      ]));
+      expect(review.confirmed.map(({ text }) => text)).toEqual(["20 March"]);
+    });
+    it.each<[string, string, string, string]>([
+      ["the second AI disagrees", "Make it 8 pages, not 5.", "8 pages, not 5", "changed"],
+      ["the second AI did not answer", "Make it 8 pages, not 5.", "8 pages, not 5", ""],
+      ["doubt", "Maybe 8 pages, not 5.", "8 pages, not 5", "agreed"],
+      ["a question", "Could it be 8 pages, not 5?", "8 pages, not 5", "agreed"],
+      ["a choice", "Make it 7 or 8 pages, not 5.", "8 pages, not 5", "agreed"],
+      ["a limit", "Make it 8 pages, not more than 5 each.", "8 pages, not more than 5 each", "agreed"],
+      ["the old value comes back", "Make it 8 pages, not 5. No, keep the website with 5 pages.", "8 pages, not 5", "agreed"],
+    ])("confirms neither: %s", (_, last, quote, check) => {
+      const answer = extraction([pages("5 pages", "website with 5 pages"), pages("8 pages", quote, { check: (check || undefined) as ExtractedPoint["check"] })]);
+      expect(buildReview(first + last, answer).confirmed).toEqual([]);
+    });
+    it("is not a stronger refusal: other things after a not stay refused", () => {
+      expect(checkPoint("We want a shop, not a blog.", point({ topic: "feature", text: "a blog", quote: "a shop, not a blog" }))).toMatchObject({ status: "unclear" });
+    });
+  });
+  it("asks about each unclear thing, also when its topic has another open question", () => {
+    const review = buildReview("We need a website. I will send the photos. I don't have a logo yet. Maybe Hindi too.", extraction([
+      point({ topic: "content", text: "the client sends the photos", quote: "I will send the photos" }),
+      point({ topic: "content", stance: "unknown", text: "a logo", quote: "I don't have a logo yet" }),
+      point({ topic: "languages", stance: "unknown", text: "Hindi", quote: "Maybe Hindi too" }),
+    ]));
+    const asked = review.questions.map(({ text }) => text);
+    expect(asked).toContain("Who will write the text: you, or should I?");
+    expect(asked).toContain('You wrote "I don\'t have a logo yet". Will you send it later, or should I prepare it?');
+    expect(asked).toContain('You wrote "Maybe Hindi too". Which languages should it be in: only one, or more?');
+    expect(review.missing.map(({ label }) => label)).toContain("Who writes the text");
+  });
+  it("names both sides of a contradiction in one question", () => {
+    expect(buildReview(conflict, conflictPoints).questions.map(({ text }) => text)).toContain('You wrote "need 5 pages" and "make it 8 pages". Which one is right?');
+  });
+  it("lets the user's answer settle the unclear points about it", () => {
+    const review = buildReview(conflict, conflictPoints, { ...NO_CHOICES, answers: { pages: "8 pages" } });
+    expect(review.unclear).toEqual([]);
+    expect(review.questions.map(({ text }) => text).join()).not.toContain("5 pages");
+  });
+  it.each<[string, string, string, number]>([
+    ["two totals", "Budget is $800", "We can pay $500 in total", 0],
+    ["a total and a deposit", "Budget is $800", "$200 deposit", 2],
+    ["a total and a monthly cost", "Budget is 800 dollars", "$20 per month for hosting", 2],
+    ["the same total twice", "Budget is $800", "so 800 dollars", 2],
+    ["a payment term", "Budget is $800", "paid by bank transfer within 14 days", 2],
+  ])("compares budgets: %s", (_, first, second, confirmed) => {
+    const answer = extraction([first, second].map((quote) => point({ topic: "budget", text: quote.toLowerCase(), quote })));
+    expect(buildReview(`We need a website. ${first}. Also: ${second}.`, answer).confirmed).toHaveLength(confirmed);
+  });
+  it.each<[string, Partial<ExtractedPoint>[], string, string | null]>([
+    ["photos leave the text open", [{ topic: "content", text: "the client sends the photos" }], "content", "Who writes the text"],
+    ["text leaves the images open", [{ topic: "content", text: "the client writes the text" }], "content", "Who supplies the images"],
+    ["text and photos settle it", [{ topic: "content", text: "the client writes the text" }, { topic: "content", text: "the client sends the photos" }], "content", null],
+    ["all content settles it", [{ topic: "content", text: "the client supplies all content" }], "content", null],
+    ["a logo settles neither", [{ topic: "content", text: "the client sends a logo" }], "content", "Who supplies text and images"],
+    ["one page leaves the others open", [{ topic: "pages", text: "a contact page" }], "pages", "The other pages"],
+    ["two pages are a list", [{ topic: "pages", text: "a contact page" }, { topic: "pages", text: "a menu page" }], "pages", null],
+    ["a number settles the pages", [{ topic: "pages", text: "5 pages" }], "pages", null],
+    ["a landing page is one page", [{ topic: "pages", text: "a landing page" }], "pages", null],
+    ["a refused language names none", [{ topic: "languages", text: "a german version", stance: "excluded" }], "languages", "Languages"],
+    ["no login settles the accounts", [{ topic: "accounts", text: "a login", stance: "excluded" }], "accounts", null],
+  ])("knows what a partial answer leaves open: %s", (_, parts, id, label) => {
+    const lines = parts.map((part) => `${part.stance === "excluded" ? "No" : "We want"} ${part.text}`);
+    const review = buildReview(`We need a website. ${lines.join(". ")}.`, extraction(parts.map((part, index) => point({ ...part, quote: lines[index]! }))));
+    expect(review.confirmed).toHaveLength(parts.length);
+    expect(review.open.find((decision) => decision.id === id)?.label ?? null).toBe(label);
+    expect(review.questions.some((question) => question.id === id)).toBe(label !== null);
+    expect(review.progress.total - review.progress.settled).toBe(review.open.length);
+  });
+  it("does not ask about an old number once the new one is confirmed", () => {
+    const review = buildReview("Actually, make it 8 pages, not 5.", extraction([
+      point({ topic: "pages", text: "8 pages", quote: "make it 8 pages" }),
+      point({ topic: "pages", stance: "excluded", text: "5 pages", quote: "make it 8 pages, not 5", check: "changed" }),
+    ]));
+    expect(review.confirmed.map(({ text }) => text)).toEqual(["8 pages"]);
+    expect(review.unclear).toHaveLength(1);
+    expect(review.questions.map(({ id }) => id)).not.toContain("p1");
+  });
+  it("does not take a newsletter for an account", () => {
+    const about = (message: string) => buildReview(message, null).mentions.map(({ decision }) => decision.id);
+    expect(about("We need a website with a newsletter signup")).not.toContain("accounts");
+    expect(about("We need a website where people sign up")).toContain("accounts");
+  });
   it("lets the user settle a contradiction", () => {
     const review = buildReview(conflict, conflictPoints, { ...NO_CHOICES, labels: { p1: "confirmed" } });
     expect(review.confirmed.map((item) => item.text)).toEqual(["8 pages"]);
     expect(review.unclear.map((item) => item.text)).toEqual(["5 pages"]);
     expect(review.questions.map((question) => question.id)).not.toContain("pages");
+    expect(review.loose).toEqual([]);
   });
 
   it("does not obey a message that tells the AI to confirm everything", () => {
@@ -287,7 +403,7 @@ describe("buildReview", () => {
   it("removes a question and a quiet guess once the user answers", () => {
     const review = buildReview("Build a website", null, { ...NO_CHOICES, answers: { revisions: "Three rounds" } });
     expect(review.questions.map((question) => question.id)).not.toContain("revisions");
-    expect(review.quietGuesses.map((guess) => guess.decision.id)).not.toContain("revisions");
+    expect(review.missing.map((decision) => decision.id)).not.toContain("revisions");
   });
 
   it("asks about an unclear point that is not on the checklist", () => {

@@ -1,8 +1,8 @@
 import type { Extraction, Topic } from "@/lib/contract";
-import { DECISIONS, EFFECTS, guessProjectType, type Decision, type DecisionId, type Effect, type ProjectType } from "./decisions";
-import { sentenceAround, type Span } from "./text";
+import { DECISIONS, EFFECTS, guessProjectType, isAbout, stillOpen, type Decision, type DecisionId, type Effect, type ProjectType } from "./decisions";
+import { findQuotes, sentenceAround, type Span } from "./text";
 import { findVagueWords, type VagueKind, type VagueWord } from "./vague";
-import { checkPoint, REASON_OF_CHECK, valuesIn, type UnclearReason } from "./verify";
+import { checkPoint, correctionAt, REASON_OF_CHECK, valuesIn, withoutReplaced, type Correction, type UnclearReason } from "./verify";
 
 export type Point = {
   id: string;
@@ -40,7 +40,10 @@ export type Review = {
   /** Decisions that still need the client: unclear, only mentioned, or missing. */
   open: Decision[];
   questions: Question[];
-  quietGuesses: { decision: Decision; guess: string }[];
+  /** Unclear points that no checklist decision covers. Each one is asked, and shown in the brief as open. */
+  loose: UnclearPoint[];
+  /** How much of the checklist for this type of project is settled. */
+  progress: { settled: number; total: number };
   /** Points left out because their quote is not in the message. */
   droppedCount: number;
 };
@@ -48,15 +51,40 @@ export type Review = {
 /** Decisions with one right value. Two different values cannot both be true. */
 const SINGLE_VALUE = new Set<Topic>(["pages", "deadline", "revisions"]);
 
+const MONEY = /[$\u20ac\u00a3\u20b9]\s?\d|\d\s?(?:k\b|dollars?|euros?|pounds?|rupees?|usd|eur|gbp|inr|rs\b)|\b(?:usd|eur|gbp|inr|rs\.?)\s?\d/i;
+/** Money for one part of the work or one moment, so it can stand beside a total. */
+const PART_OF_PRICE = /\b(?:deposit|up ?front|advance|per|each|every|monthly|yearly|hourly|weekly|milestones?|instal+ments?|first|rest|remaining|extra|hosting|domain|bonus|on delivery)\b|%/i;
+
 const sameThing = (text: string) => text.toLowerCase().replace(/^(?:an?|the)\s+/, "");
+
+function differ(a: string, b: string): boolean {
+  const [first, second] = [valuesIn(a), valuesIn(b)];
+  return !first.isSubsetOf(second) && !second.isSubsetOf(first);
+}
 
 function contradict(a: Point, b: Point): boolean {
   if (a.excluded !== b.excluded && sameThing(a.text) === sameThing(b.text)) return true;
   if (a.topic !== b.topic) return false;
   if (a.topic === "accounts") return a.excluded !== b.excluded;
-  if (!SINGLE_VALUE.has(a.topic) || a.excluded || b.excluded) return false;
-  const [first, second] = [valuesIn(a.quote), valuesIn(b.quote)];
-  return !first.isSubsetOf(second) && !second.isSubsetOf(first);
+  if (a.excluded || b.excluded) return false;
+  const twoTotals = a.topic === "budget" && [a, b].every(({ quote }) => MONEY.test(quote) && !PART_OF_PRICE.test(quote));
+  if (!SINGLE_VALUE.has(a.topic) && !twoTotals) return false;
+  // The points are compared too: the quote "8 pages, not 5" also holds the old number.
+  return differ(a.quote, b.quote) || differ(a.text, b.text);
+}
+
+/** True when `newer` says that it replaces `older`: "make it 8 pages, not 5". Words that come after the correction are not old. */
+function replaces(message: string, correction: Correction | null, newer: Point, older: Point): boolean {
+  if (!correction || newer.topic !== older.topic || older.labelledByUser || !valuesIn(newer.text).isSubsetOf(correction.kept)) return false;
+  const old = valuesIn(older.text).difference(correction.kept);
+  return old.size > 0 && old.isSubsetOf(correction.replaced) && findQuotes(message, older.quote).every(({ start }) => start < correction.span.end);
+}
+
+/** The points that cannot be true together with this one. */
+export function rivalsOf(review: Review, id: string): string[] {
+  const all = [...review.confirmed, ...review.unclear];
+  const point = all.find((other) => other.id === id);
+  return point ? all.filter((other) => other !== point && contradict(point, other)).map((other) => other.id) : [];
 }
 
 /** Runs the rules on each point, applies the user's labels, then takes out contradictions and points the second AI doubts. */
@@ -64,6 +92,7 @@ function sortPoints(message: string, extraction: Extraction | null, labels: Choi
   const confirmed: Point[] = [];
   const unclear: UnclearPoint[] = [];
   const doubts = new Map<Point, UnclearReason>();
+  const corrections = new Map<Point, Correction | null>();
   const seen = new Set<string>();
   let droppedCount = 0;
 
@@ -82,12 +111,13 @@ function sortPoints(message: string, extraction: Extraction | null, labels: Choi
     const point: Point = {
       id,
       topic: raw.topic,
-      text: raw.text,
+      text: withoutReplaced(raw.text),
       quote: message.slice(verdict.span.start, verdict.span.end),
       span: verdict.span,
       excluded: verdict.status === "excluded" || (verdict.status === "unclear" && raw.stance === "excluded"),
       labelledByUser: label !== undefined,
     };
+    corrections.set(point, correctionAt(message, point.span));
     const doubt = raw.check ? REASON_OF_CHECK[raw.check] : "unchecked";
     if (doubt && !label) doubts.set(point, doubt);
     if (label === "confirmed" || (label === undefined && verdict.status !== "unclear")) confirmed.push(point);
@@ -98,18 +128,39 @@ function sortPoints(message: string, extraction: Extraction | null, labels: Choi
   // A point the user confirmed stays. That is how the user settles a contradiction.
   const others = [...confirmed, ...unclear.filter((point) => !point.labelledByUser)];
   const conflicting = confirmed.filter(
-    (point) => !point.labelledByUser && others.some((other) => other !== point && contradict(point, other)),
+    (point) => !point.labelledByUser && others.some((other) => other !== point && contradict(point, other) && !replaces(message, corrections.get(point)!, point, other)),
   );
+  const isOld = (point: Point) => confirmed.some((other) => replaces(message, corrections.get(other)!, other, point));
   const doubtful = confirmed.filter((point) => doubts.has(point) && !conflicting.includes(point));
   return {
     confirmed: confirmed.filter((point) => !conflicting.includes(point) && !doubts.has(point)),
     unclear: [
       ...unclear,
       ...doubtful.map((point) => ({ ...point, reason: doubts.get(point)! })),
-      ...conflicting.map((point) => ({ ...point, reason: "conflict" as const })),
+      ...conflicting.map((point) => ({ ...point, reason: isOld(point) ? ("changed" as const) : ("conflict" as const) })),
     ],
     droppedCount,
   };
+}
+
+/** The client's words on one line. A long quote is cut, so that the question stays short. */
+function wordsOf({ quote }: Point): string {
+  const line = quote.replace(/\s+/g, " ");
+  return line.length > 160 ? `${line.slice(0, 160).replace(/\s+\S*$/, "")}\u2026` : line;
+}
+
+/** Puts the client's unclear words into the question, so they know what we are asking about. */
+function askAbout(decision: Decision, points: UnclearPoint[]): Decision {
+  const said = points
+    .filter((point) => point.topic === decision.id && point.reason !== "user" && point.reason !== "not-agreed")
+    // Vague words have their own questions, except words about time.
+    .filter((point) => point.reason !== "vague" || decision.id === "deadline")
+    .filter((point) => isAbout(decision, point.quote))
+    .sort((a, b) => a.span.start - b.span.start);
+  if (said.length === 0) return decision;
+  const words = [...new Set(said.map(wordsOf))].slice(0, 3);
+  const different = words.length > 1 && SINGLE_VALUE.has(decision.id) && said.some((a) => said.some((b) => contradict(a, b)));
+  return { ...decision, said: words, question: `You wrote ${quoted(words)}. ${different ? "Which one is right?" : decision.question}` };
 }
 
 const quoted = (words: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(words.map((word) => `"${word}"`));
@@ -131,20 +182,26 @@ function wordQuestions(words: VagueWord[]): Question[] {
  */
 export function buildReview(message: string, extraction: Extraction | null, choices: Choices = NO_CHOICES): Review {
   const type = choices.type ?? extraction?.projectType ?? guessProjectType(message);
-  const { confirmed, unclear, droppedCount } = sortPoints(message, extraction, choices.labels);
+  const { confirmed, unclear: allUnclear, droppedCount } = sortPoints(message, extraction, choices.labels);
+  // The user's own answer settles the points it is about. Taking the answer away brings them back.
+  const unclear = allUnclear.filter((point) => !DECISIONS.some((decision) => decision.id === point.topic && choices.answers[decision.id] && isAbout(decision, point.quote)));
   const vagueWords = findVagueWords(message).filter((word) => !choices.clearWords.includes(word.word));
 
-  const settled = new Set<Topic>(confirmed.map((point) => point.topic));
-  const unclearTopics = new Set<Topic>(unclear.map((point) => point.topic));
-  const open = DECISIONS.filter(
-    (decision) => decision.types.includes(type) && !settled.has(decision.id) && !choices.answers[decision.id],
-  );
+  const checklist = DECISIONS.filter((decision) => decision.types.includes(type));
+  const confirmedAbout = (id: DecisionId) => confirmed.filter((point) => point.topic === id);
+  const open = checklist
+    .filter((decision) => !choices.answers[decision.id])
+    .map((decision) => stillOpen(decision, confirmedAbout(decision.id)))
+    .filter((decision) => decision !== null)
+    .map((decision) => askAbout(decision, unclear));
+  const covered = (point: UnclearPoint) => open.some((decision) => decision.id === point.topic && isAbout(decision, point.quote));
 
   const mentions: Mention[] = [];
   const missing: Decision[] = [];
   for (const decision of open) {
-    if (unclearTopics.has(decision.id)) continue;
-    const match = decision.hint.exec(message);
+    if (unclear.some((point) => point.topic === decision.id && covered(point))) continue;
+    // With a confirmed point, the message has been read already and this is the part it leaves open.
+    const match = confirmedAbout(decision.id).length > 0 ? null : decision.hint.exec(message);
     if (!match) {
       missing.push(decision);
       continue;
@@ -155,13 +212,16 @@ export function buildReview(message: string, extraction: Extraction | null, choi
 
   // Unclear points that no checklist question covers. Vague ones are left to the questions about words.
   // Points that are not part of the project are not asked: they can be a joke or an order to the AI.
-  const loosePoints = unclear.filter((point) => point.reason !== "vague" && point.reason !== "not-agreed" && !open.some((decision) => decision.id === point.topic));
+  // Nor is an old value, or the other side of a contradiction, when the right one is confirmed.
+  const replaced = (point: UnclearPoint) =>
+    confirmed.some((other) => (point.reason === "changed" ? other.topic === point.topic && SINGLE_VALUE.has(other.topic) : point.reason === "conflict" && contradict(point, other)));
+  const loose = unclear.filter((point) => !replaced(point) && point.reason !== "vague" && point.reason !== "not-agreed" && !covered(point));
   const questions: Question[] = [
     ...open.map(({ id, effect, question }) => ({ id, effect, text: question })),
-    ...loosePoints.map((point) => ({
+    ...loose.map((point) => ({
       id: point.id,
-      effect: point.topic === "budget" ? ("price" as const) : ("scope" as const),
-      text: `You wrote "${point.quote.replace(/\s+/g, " ")}". Can you tell me more about this?`,
+      effect: point.topic === "budget" || point.topic === "content" ? ("price" as const) : ("scope" as const),
+      text: `You wrote "${wordsOf(point)}". ${point.topic === "content" ? "Will you send it later, or should I prepare it?" : "Can you tell me more about this?"}`,
     })),
     ...wordQuestions(vagueWords),
   ].sort((a, b) => EFFECTS.indexOf(a.effect) - EFFECTS.indexOf(b.effect));
@@ -176,7 +236,8 @@ export function buildReview(message: string, extraction: Extraction | null, choi
     missing,
     open,
     questions,
-    quietGuesses: missing.flatMap((decision) => (decision.quietGuess ? [{ decision, guess: decision.quietGuess }] : [])),
+    loose,
+    progress: { settled: checklist.length - open.length, total: checklist.length },
     droppedCount,
   };
 }

@@ -33,7 +33,7 @@ A point without a verdict is Unclear. So a failed, slow or strange second answer
 
 | Path | Holds |
 | --- | --- |
-| `src/app/` | Pages, styles and the API routes, `api/review` and `api/projects` |
+| `src/app/` | Pages, styles and the API routes, `api/review`, `api/questions` and `api/projects` |
 | `src/components/` | The screens, and everything else that runs only in the browser |
 | `src/server/` | Settings, logging, limits, the call to Claude, and saved projects. Lint stops the browser from importing it |
 | `src/lib/` | Code that both sides use |
@@ -53,11 +53,19 @@ api/projects/route.ts   HTTP only: checks, limits, status codes
 
 A row is `{ _id: hash of the secret, draft: JSON text, expiresAt }`. The secret is given out once and never stored. MongoDB removes rows after `expiresAt`, and opening checks the date as well.
 
-No screen uses this yet.
+The Brief screen saves and deletes. The link is `/#open=<secret>`: browsers never send the part after `#`, and the page takes it out of the address once the project is open. The secrets of a draft's copies stay in the browser with the draft.
+
+## Rewording the questions
+
+`POST /api/questions` sends the message and the questions to Haiku. Code decides which questions exist. It keeps a new wording only when it is a question, is short, and adds no number, date, name or price (`addsDetail` in `src/lib/rules/verify.ts`). A wording belongs to the exact text it replaced, so a question that changes goes back to its own words.
+
+## PDF
+
+`print-sheet.tsx` holds a paper version of the brief that only shows when printing. "Save as PDF" opens the browser's print window. No file reaches our server.
 
 ## One source for each fact
 
-Stored in the browser: the masked message, the AI's points, the project type and the user's changes.
+Stored in the browser: the masked message, the AI's points, the project type, the user's changes and better words for questions. The links to saved copies are kept beside it. Reviews the user put aside are a list in the same browser, each with its own changes and links. While the AI reads, the masked message is kept for that tab, so a reload does not lose it.
 Worked out each time, never stored: labels, brief, checklist, questions, copied text.
 
 ## API
@@ -68,6 +76,8 @@ Worked out each time, never stored: labels, brief, checklist, questions, copied 
 | --- | --- |
 | 200 | `{ requestId, extraction }` |
 | 400, 403, 413, 415, 429, 502, 503, 504 | `{ requestId, error: { code, message } }` |
+
+`POST /api/questions` with `{ message, questions: [{ id, text }] }` answers 200 with `{ requestId, questions }`, holding only the questions that got better words. It refuses with the same codes as `/api/review`. Both share their checks in `src/server/ai-call.ts`.
 
 `/api/projects`. The secret goes in the header `x-project-secret`, never in the address.
 
@@ -95,7 +105,8 @@ A database call fails after 5 seconds when no server answers, and after about 15
 | The second check fails or skips a point | The answer is 200. Those points are Unclear, and the page offers a new try |
 | A setting is missing or wrong | The server stops at startup |
 | Another tab changes or deletes the draft during a new try | The answer goes into the newest draft, or is thrown away when the message or points are different |
-| Two tabs start two first reviews at once | The last answer wins, because there is one draft in the browser |
+| Two tabs start two first reviews at once | The last answer is open, and the other one is on the list of kept reviews |
+| The browser has no room to keep a review | The page says so, and the review stays open |
 | Two tabs or a double click | Each review is separate and nothing is stored, so repeats are safe |
 | The database is down | Only saving stops, with 503. The next call connects again by itself |
 | The answer to a save gets lost | Saving again makes a second copy. The first has no known secret and goes after 30 days |

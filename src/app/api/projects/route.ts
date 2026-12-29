@@ -1,7 +1,7 @@
 import { PROJECT_SECRET_HEADER } from "@/lib/contract";
 import { SaveRequestSchema } from "@/lib/draft";
 import { readConfig } from "@/server/config";
-import { isJson, isOtherSite, NO_STORE, parseJson, readBody, refuser } from "@/server/http";
+import { isJson, isOtherSite, NO_STORE, parseJson, readBody, refuser, type Refuse } from "@/server/http";
 import { addressOf, takeProjectCall } from "@/server/limit";
 import { log } from "@/server/log";
 import { deleteProject, openProject, saveProject } from "@/server/project-service";
@@ -10,8 +10,6 @@ export const runtime = "nodejs";
 
 /** Real drafts are far smaller. This leaves room for long messages in any language. */
 const MAX_BODY_BYTES = 256 * 1024;
-
-type Refuse = ReturnType<typeof refuser>;
 
 /** The checks every call shares. Database failures are logged here, once. */
 async function handle(

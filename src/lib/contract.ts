@@ -10,6 +10,10 @@ export const MIN_MESSAGE_LENGTH = 10;
 /** Masking can make a message longer, so an unmasked or saved one gets more room. */
 export const MAX_RAW_LENGTH = MAX_MESSAGE_LENGTH * 3;
 
+/** More than the AI can write in one answer, so a long message never loses its whole answer to this limit. */
+export const MAX_POINTS = 200;
+export const MAX_QUOTE_LENGTH = 600;
+
 /** The browser has already masked the message. It is repeated for callers that did not, before the length is checked. */
 export const ReviewRequestSchema = z.object({
   message: z.string().max(MAX_RAW_LENGTH).transform(maskPrivate).pipe(z.string().trim().min(MIN_MESSAGE_LENGTH).max(MAX_MESSAGE_LENGTH)),
@@ -41,15 +45,15 @@ export const AiAnswerSchema = z.object({
         topic: z.enum(TOPICS),
         stance: z.enum(STANCES),
         text: z.string().trim().min(1).max(300),
-        quote: z.string().trim().max(600),
+        quote: z.string().trim().max(MAX_QUOTE_LENGTH),
       }),
     )
-    .max(80),
+    .max(MAX_POINTS),
 });
 
 /** The second AI's answer: one verdict for each numbered point. */
 export const AiCheckSchema = z.object({
-  verdicts: z.array(z.object({ point: z.number().int(), verdict: z.enum(CHECKS) })).max(80),
+  verdicts: z.array(z.object({ point: z.number().int(), verdict: z.enum(CHECKS) })).max(MAX_POINTS),
 });
 
 /**
@@ -57,7 +61,7 @@ export const AiCheckSchema = z.object({
  * It is not part of AiAnswerSchema, so the first AI cannot approve its own work.
  */
 export const ExtractionSchema = AiAnswerSchema.extend({
-  points: z.array(AiAnswerSchema.shape.points.element.extend({ check: z.enum(CHECKS).optional() })).max(80),
+  points: z.array(AiAnswerSchema.shape.points.element.extend({ check: z.enum(CHECKS).optional() })).max(MAX_POINTS),
 });
 export type Extraction = z.infer<typeof ExtractionSchema>;
 export type ExtractedPoint = Extraction["points"][number];
@@ -67,6 +71,17 @@ export const ERROR_CODES = [
   "save_off", "save_failed", "not_found",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
+
+const WORDING = z.object({ id: z.string().max(60), text: z.string().trim().min(1).max(1_000) });
+
+/** Asks for the same questions in words that fit the project. */
+export const RewordRequestSchema = z.object({
+  message: ReviewRequestSchema.shape.message,
+  questions: z.array(WORDING.extend({ text: WORDING.shape.text.transform(maskPrivate) })).min(1).max(40),
+});
+export const AiWordingSchema = z.object({ questions: z.array(WORDING) });
+/** Only the questions that got a better wording. The others keep their own. */
+export const RewordSuccessSchema = AiWordingSchema.extend({ requestId: z.string() });
 
 /** Carries the secret of a saved project. Never put the secret in the address: servers write addresses to their logs. */
 export const PROJECT_SECRET_HEADER = "x-project-secret";

@@ -206,7 +206,7 @@ export function ReviewView({ draft, review, onRetry }: { draft: Draft; review: R
             )}
             {review.droppedCount > 0 && (
               <p className={`${ui.help} ${styles.sub}`}>
-                {review.droppedCount === 1 ? "One point was" : `${review.droppedCount} points were`} left out, because the AI&apos;s quote is not in the message.
+                {review.droppedCount === 1 ? "One point was" : `${review.droppedCount} points were`} left out, because the message does not prove {review.droppedCount === 1 ? "it" : "them"}.
               </p>
             )}
           </Card>

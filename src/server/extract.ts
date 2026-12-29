@@ -4,6 +4,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 import { AiAnswerSchema, AiCheckSchema, type Extraction } from "@/lib/contract";
 import { judgeAnswer } from "@/lib/rules/review";
+import { checkPoint } from "@/lib/rules/verify";
 import { log } from "./log";
 import { CHECK_INSTRUCTIONS, INSTRUCTIONS } from "./prompt";
 
@@ -78,6 +79,38 @@ function describe(error: unknown) {
   };
 }
 
+/** A real point is a few words. Longer text is the AI doing other work for a visitor. */
+const MAX_POINT_CHARS = 200;
+/** Fewer words in a row than this can match our instructions by chance. */
+const COPIED_WORDS = 8;
+const plain = (text: string) => ` ${text.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? ""} `;
+const OUR_TEXT = plain(`${INSTRUCTIONS} ${CHECK_INSTRUCTIONS}`);
+
+function copiesOurText(text: string, message: string): boolean {
+  const words = plain(text).trim().split(" ");
+  const said = plain(message);
+  return words.some((_, start) => {
+    const run = ` ${words.slice(start, start + COPIED_WORDS).join(" ")} `;
+    return start + COPIED_WORDS <= words.length && OUR_TEXT.includes(run) && !said.includes(run);
+  });
+}
+
+/**
+ * Empties every point that must not leave the server: not in the message, too long, or copied from our instructions.
+ * The page hides points without a quote, but anyone can read the raw answer. The empty point stays, so the page can count it.
+ */
+export function emptyBadPoints(message: string, extraction: Extraction, requestId: string): Extraction {
+  let emptied = 0;
+  const points = extraction.points.map((point) => {
+    const bad = checkPoint(message, point).status === "dropped" || point.text.length > MAX_POINT_CHARS || copiesOurText(point.text, message);
+    if (!bad) return point;
+    emptied++;
+    return { ...point, text: "left out", quote: "" };
+  });
+  if (emptied > 0) log("warn", "ai_points_emptied", { requestId, emptied });
+  return { ...extraction, points };
+}
+
 /**
  * Lets a second AI look for mistakes in the points that passed the rules. It can only keep points out of Confirmed.
  * When it fails or skips a point, that point has no `check` and shows as Unclear.
@@ -130,6 +163,6 @@ export async function extractPoints(message: string, apiKey: string, requestId: 
       if (readSignal.aborted) break;
     }
   }
-  if (usable) return checkPoints(message, usable, apiKey, requestId, signal);
+  if (usable) return checkPoints(message, emptyBadPoints(message, usable, requestId), apiKey, requestId, signal);
   throw new Error("No AI model gave a usable answer", { cause: lastError });
 }

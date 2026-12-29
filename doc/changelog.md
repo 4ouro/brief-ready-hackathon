@@ -1,6 +1,12 @@
 # Changelog
 
+## 2026-12-30
+- One address can start 60 AI reviews a day, besides 10 per 10 minutes. Saving is limited to 300 calls a day per address.
+- The server empties AI points that are not in the message, are too long, or copy our instructions (decision 21).
+- Ten attack messages are now part of `npm run test:ai`.
+
 ## 2026-12-29
+- Hosting changed from AWS Amplify to one Ubuntu server that already runs another app (decision 20). Live on 2026-12-30, tested from outside on desktop and phone sizes. Steps are in `doc/deploy.md`.
 - A second AI checks every point before it is Confirmed (decision 18). Points it did not check are Unclear.
 - Code reads the words around a quote: "don't need", "Not needed:", "if budget allows", "Shop? No thanks".
 - Card numbers, passwords and hidden characters are removed before anything is sent.

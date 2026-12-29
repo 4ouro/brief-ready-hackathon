@@ -8,7 +8,7 @@ import { log } from "@/server/log";
 
 export const runtime = "nodejs";
 
-/** Amplify stops a request after 60 seconds. This leaves room to send a proper answer. */
+/** The browser gives up after 55 seconds. This leaves room to send a proper answer. */
 const DEADLINE_MS = 50_000;
 /** Room for the longest message, even when every character needs six bytes in JSON. */
 const MAX_BODY_BYTES = 64 * 1024;
@@ -32,9 +32,10 @@ export async function POST(request: Request): Promise<Response> {
 
   const limit = takeReview(addressOf(request.headers));
   if (!limit.ok) {
+    if (limit.reason === "daily_limit") log("warn", "daily_limit_reached", { requestId, forEveryone: limit.forEveryone });
     const message =
       limit.reason === "daily_limit"
-        ? "The AI has reached its limit for today."
+        ? limit.forEveryone ? "The AI has reached its limit for today." : "You have used all AI reviews for today."
         : `You have used all AI reviews for now. Try again in ${Math.ceil(limit.retryAfterSeconds / 60)} minutes.`;
     return refuse(429, limit.reason, message, { "Retry-After": String(limit.retryAfterSeconds) });
   }

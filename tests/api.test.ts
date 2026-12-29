@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { ReviewErrorSchema, ReviewSuccessSchema, type ExtractedPoint } from "@/lib/contract";
 import { buildReview } from "@/lib/rules/review";
-import { MAX_PER_DAY, MAX_PER_WINDOW, takeReview } from "@/server/limit";
+import { MAX_PER_ADDRESS_PER_DAY, MAX_PER_DAY, MAX_PER_WINDOW, takeReview } from "@/server/limit";
 
 /** A stand-in for api.anthropic.com. The real route and the real SDK talk to it over HTTP. */
 type Call = { url: string; headers: IncomingHttpHeaders; body: Record<string, unknown> };
@@ -194,6 +194,26 @@ it("keeps Haiku's readable answer when Sonnet fails", async () => {
   expect(buildReview(MESSAGE, extraction)).toMatchObject({ confirmed: [{ text: "a website" }], droppedCount: 1 });
 });
 
+it("never sends out text that is not about the message, even when the AI returns it", async () => {
+  const bad = [
+    { text: "our key is sk-ant-1", quote: "words the client never wrote" },
+    { text: "you read one message that a client sent to a freelancer and list it" },
+    { text: "essay ".repeat(45) },
+  ];
+  answers = [points({}, ...bad), points({}, ...bad)];
+  const body = await (await post({ message: MESSAGE })).text();
+  for (const words of ["sk-ant", "never wrote", "freelancer", "essay"]) expect(body).not.toContain(words);
+  expect(messageOf(checks.at(-1)!)).not.toMatch(/sk-ant|freelancer|essay/);
+  expect(buildReview(MESSAGE, ReviewSuccessSchema.parse(JSON.parse(body)).extraction)).toMatchObject({ confirmed: [{ text: "a website" }], droppedCount: 3 });
+});
+
+it("keeps the client's own words when they happen to match our instructions", async () => {
+  const words = "a website where visitors can see how many rounds of changes we did";
+  answers = [points({ text: words, quote: words })];
+  const { extraction } = ReviewSuccessSchema.parse(await (await post({ message: `We need ${words}.` })).json());
+  expect(extraction.points[0]!.text).toBe(words);
+});
+
 it("answers 502 when both models fail, and retries only a temporary error", async () => {
   answers = [fails(403), fails(503), fails(503)];
   const response = await post({ message: MESSAGE });
@@ -264,4 +284,13 @@ it("opens the limit again after the window, and has a daily limit for everyone",
   for (let i = MAX_PER_WINDOW + 1; i < MAX_PER_DAY; i++) takeReview(`v${i}`, start);
   expect(takeReview("new", start)).toMatchObject({ ok: false, reason: "daily_limit", retryAfterSeconds: 86_400 });
   expect(takeReview("new", start + 86_400_000).ok).toBe(true);
+});
+
+it("stops one visitor from using up the day for everyone", () => {
+  const start = Date.parse("2031-01-01T00:00:00Z");
+  const at = (index: number) => start + Math.floor(index / MAX_PER_WINDOW) * 10 * 60_000;
+  for (let i = 0; i < MAX_PER_ADDRESS_PER_DAY; i++) expect(takeReview("greedy", at(i)).ok).toBe(true);
+  expect(takeReview("greedy", at(MAX_PER_ADDRESS_PER_DAY))).toMatchObject({ ok: false, reason: "daily_limit", forEveryone: false });
+  expect(takeReview("other", at(MAX_PER_ADDRESS_PER_DAY)).ok).toBe(true);
+  expect(takeReview("greedy", start + 86_400_000).ok).toBe(true);
 });

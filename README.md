@@ -35,6 +35,6 @@ Then set `TEST_MONGODB_URI=mongodb://127.0.0.1:27117` and run `npm test`.
 
 [doc/agents.md](doc/agents.md) has the coding rules, [doc/architecture.md](doc/architecture.md) explains how it works, [doc/decisions.md](doc/decisions.md) explains why, and [doc/todo.md](doc/todo.md) lists what is left.
 
-## Deploy on AWS Amplify
+## Deploy
 
-Amplify does not pass settings to server code by itself. The build must write `AI_MODE`, `ANTHROPIC_API_KEY` and `MONGODB_URI` into `.env.production` before `npm run build` ([AWS guide](https://docs.aws.amazon.com/amplify/latest/userguide/ssr-environment-variables.html)). Not tried yet.
+One Ubuntu server with Caddy and PM2. Follow [doc/deploy.md](doc/deploy.md).

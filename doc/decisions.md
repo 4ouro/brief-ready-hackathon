@@ -37,7 +37,7 @@ The problem statement names Amazon Bedrock. The owner changed this to the offici
 **Change if:** a client needs data kept in one region or inside AWS.
 
 ## 11. Rate limits are kept in memory for now
-10 reviews per 10 minutes for one IP address and 500 a day overall, per server process. Amplify can run several processes, so the true limit can be higher. This is fine for testing and not enough for a public launch. The shared counter arrives with MongoDB. Listed in todo.md as a launch blocker.
+10 reviews per 10 minutes and 60 a day for one IP address, and 500 a day overall, per server process. Without the 60, one script could use up the day for everyone. We run one process (decision 20), so the limit is exact, but a restart sets it back to zero. This is fine for testing and not enough for a public launch. The shared counter arrives with MongoDB. Listed in todo.md as a launch blocker.
 
 ## 12. Look copied from the HRMS app
 The user named it as the reference. Same tokens, card frame, spacing and Lucide icons. CSS modules, no Tailwind.
@@ -68,3 +68,14 @@ Run it again with `npm run test:ai` after any change to the prompts or models.
 
 ## 19. A line removed from the brief goes back to Unclear
 It used to vanish from the brief and from the questions, while the review still said Confirmed. Removing a line now sets the same label as "Mark unclear", so there is one place that holds this fact.
+
+## 20. One Ubuntu server instead of AWS Amplify (2026-12-29)
+The pages and the API run together under PM2, behind Caddy, on a server that already runs another app. It is there for the demo and can be removed after it. The owner chose this over pages on Firebase with the API on a server. That split needs two builds, access rules between two addresses, and a replacement for the script protection that changes on every visit. Firebase Hosting can only forward calls to Google's own services.
+**What it costs us:** when the server is down, the whole site is down, and each release takes it offline for about a minute.
+**Change if:** the site must stay up during a release, or needs more than one server. The rate limit must be shared first.
+
+## 21. Code checks what leaves the server, not only the AI (2026-12-30)
+A visitor can write orders to the AI in the message. The AI has no tools, database or key, so it can only reveal our instructions or do free writing work. It refused all ten attack messages in `tests/ai-cases.ts`, but a refusal is behaviour, not a guarantee.
+So the server empties every point that is not in the message, is longer than 200 characters, or copies 8 words in a row from our instructions. The page already hid the first kind, but the raw answer still held it.
+**What it does not catch:** our instructions reworded or translated into short points. They hold no secrets.
+Fail2ban and the firewall do not help here. They see sign-ins and ports, not reviews.

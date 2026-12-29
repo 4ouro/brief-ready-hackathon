@@ -16,9 +16,12 @@
 
 ## Before a public launch
 - [ ] Shared rate limit in MongoDB (decision 11)
-- [ ] Confirm which `x-forwarded-for` entry Amplify sets, see `src/server/limit.ts`
-- [ ] Check that Amplify cuts off a request body that never finishes. Our code waits for Node's own limit
-- [ ] Spend limit and alert in the Claude Console
+- [x] Put it on a server with [deploy.md](deploy.md)
+- [ ] Own domain instead of the free sslip.io name
+- [ ] On the server: a request body that never finishes is only cut off by Node, after 5 minutes. Fine for the demo
+- [ ] Raise the limit of 10 reviews per 10 minutes if several people will test from one Wi-Fi. They share one address
+- [ ] Spend limit and alert in the Claude Console. It is the only hard stop on cost
+- [ ] If the site ever gets an IPv6 address, count a whole /64 network as one visitor
 - [ ] Ask Anthropic for zero data retention. Without it, the page must keep saying that messages can be kept for a time
 - [ ] Secret scan and `npm audit` in CI
 

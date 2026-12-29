@@ -3,24 +3,27 @@ import "server-only";
 const WINDOW_MS = 10 * 60_000;
 export const MAX_PER_WINDOW = 10;
 export const MAX_PER_DAY = 500;
+/** Stops one visitor from using up the whole day for everyone. */
+export const MAX_PER_ADDRESS_PER_DAY = 60;
 /** Keeps memory bounded if someone sends requests from many addresses. */
 const MAX_TRACKED = 10_000;
 
-export type LimitResult = { ok: true } | { ok: false; reason: "rate_limited" | "daily_limit"; retryAfterSeconds: number };
+export type LimitResult = { ok: true } | { ok: false; reason: "rate_limited" | "daily_limit"; forEveryone?: boolean; retryAfterSeconds: number };
 
 /**
  * Makes a counter for one kind of call. The counts live in this server process only (doc/decisions.md, 11).
  * Reading and adding happen without waiting in between, so two requests cannot both take the last place.
  */
-function createLimiter(perWindow: number, perDay: number) {
+function createLimiter(perWindow: number, perAddressPerDay: number, perDay: number) {
   const windows = new Map<string, { count: number; endsAt: number }>();
-  let day = { date: "", count: 0 };
+  let day = { date: "", count: 0, byAddress: new Map<string, number>() };
 
   return (address: string, now = Date.now()): LimitResult => {
     const date = new Date(now).toISOString().slice(0, 10);
-    if (day.date !== date) day = { date, count: 0 };
-    if (day.count >= perDay) {
-      return { ok: false, reason: "daily_limit", retryAfterSeconds: Math.ceil((Date.parse(date) + 86_400_000 - now) / 1000) };
+    if (day.date !== date) day = { date, count: 0, byAddress: new Map() };
+    const today = day.byAddress.get(address) ?? 0;
+    if (day.count >= perDay || today >= perAddressPerDay) {
+      return { ok: false, reason: "daily_limit", forEveryone: day.count >= perDay, retryAfterSeconds: Math.ceil((Date.parse(date) + 86_400_000 - now) / 1000) };
     }
 
     let window = windows.get(address);
@@ -37,13 +40,14 @@ function createLimiter(perWindow: number, perDay: number) {
     }
     window.count++;
     day.count++;
+    day.byAddress.set(address, today + 1);
     return { ok: true };
   };
 }
 
-export const takeReview = createLimiter(MAX_PER_WINDOW, MAX_PER_DAY);
+export const takeReview = createLimiter(MAX_PER_WINDOW, MAX_PER_ADDRESS_PER_DAY, MAX_PER_DAY);
 /** Saving, opening and deleting a project share one count. */
-export const takeProjectCall = createLimiter(30, 2_000);
+export const takeProjectCall = createLimiter(30, 300, 2_000);
 
 /**
  * The visitor's address. A visitor can write any value at the start of this header,

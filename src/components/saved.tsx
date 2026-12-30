@@ -108,7 +108,7 @@ export function OpenSaved({ secret }: { secret: string }) {
   const [problem, setProblem] = useState<string | null>(null);
 
   // Takes the secret out of the address and out of the browser's history.
-  const leave = () => location.replace("#review");
+  const leave = () => location.replace("#questions");
 
   const open = useCallback(async () => {
     const { data, problem: failed } = await openProject(secret);

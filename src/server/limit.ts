@@ -1,6 +1,7 @@
 import "server-only";
 
-const WINDOW_MS = 10 * 60_000;
+const WINDOW_MINUTES = 10;
+const WINDOW_MS = WINDOW_MINUTES * 60_000;
 export const MAX_PER_WINDOW = 10;
 export const MAX_PER_DAY = 500;
 /** Stops one visitor from using up the whole day for everyone. */
@@ -9,6 +10,13 @@ export const MAX_PER_ADDRESS_PER_DAY = 60;
 const MAX_TRACKED = 10_000;
 
 export type LimitResult = { ok: true } | { ok: false; reason: "rate_limited" | "daily_limit"; forEveryone?: boolean; retryAfterSeconds: number };
+
+/** How long to wait, in words: "1 minute", "7 minutes", "5 hours". Rounded up, so nobody comes back too early. */
+export function waitInWords(seconds: number): string {
+  const minutes = Math.ceil(seconds / 60);
+  const [count, unit] = minutes < 60 ? [minutes, "minute"] : [Math.ceil(minutes / 60), "hour"];
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
 
 /**
  * Makes a counter for one kind of call. The counts live in this server process only (doc/decisions.md, 11).
@@ -43,6 +51,14 @@ function createLimiter(perWindow: number, perAddressPerDay: number, perDay: numb
     day.byAddress.set(address, today + 1);
     return { ok: true };
   };
+}
+
+/** What a visitor over the limit of an AI call reads. */
+export function aiLimitMessage({ reason, forEveryone, retryAfterSeconds }: Extract<LimitResult, { ok: false }>): string {
+  const again = `Try again in ${waitInWords(retryAfterSeconds)}.`;
+  if (forEveryone) return `The AI has reached its limit for today, for all visitors. ${again}`;
+  const limit = reason === "daily_limit" ? `${MAX_PER_ADDRESS_PER_DAY} AI tries a day` : `${MAX_PER_WINDOW} AI tries in ${WINDOW_MINUTES} minutes`;
+  return `You have reached the limit of ${limit}. Everyone on your internet connection shares it. ${again}`;
 }
 
 export const takeReview = createLimiter(MAX_PER_WINDOW, MAX_PER_ADDRESS_PER_DAY, MAX_PER_DAY);

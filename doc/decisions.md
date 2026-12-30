@@ -122,3 +122,15 @@ The page layout still changes at window widths. The header links, count tiles an
 
 ## 34. A flat look with one drawing (2026-12-30)
 The owner chose a reference video (a landing page called "Drift Desk") and asked for that simple look on every screen. We took its system: flat colours, one accent, heavy type, thin lines, square corners. We did not take its artwork or its words, because they belong to someone else. Our drawing is our own and shows the three labels. The font changed from DM Sans to Inter, still served from our own site.
+
+## 35. One list of questions instead of a review (2026-12-31)
+The owner found the screens confusing: they asked people to learn our labels before they got any help. The rules already turn what is unclear or missing into questions, so the review showed the same facts twice. Now the page shows the questions, the answers and the brief. The labels still exist in `buildReview`, which decides what is confirmed.
+Points that no question covers, and points the message does not prove, stand under "Left out" beside the brief, so nothing disappears without a word.
+What is clear is not listed next to the questions, because the brief already lists it. It is marked in the client's message instead. A vague word inside a clear part is not marked, because we ask about it. A line that is wrong is removed in the brief, and then it is a question again.
+An answer is saved with Enter, with Save, or when the user leaves the box. The usual guesses are no longer shown. They stay in `decisions.ts` for the guessing game on the list of ideas.
+
+## 36. The layout explains itself, instead of text (2026-12-31)
+The owner found too much text and too much scrolling on the questions screen. The three numbered steps told people what the page can show: a title bar that says who gets the questions, a copy button in it, and a box named "Their answer" beside each question. A browser test keeps seven questions on one laptop screen. Longer questions and more of them still scroll, and the message stays beside them.
+
+## 37. Missing answers stand in one box beside the brief (2026-12-31)
+The brief mixed finished lines, open boxes, quotes and bins in one long list, and the owner found it crowded. Now the brief shows only what is known, and "Still to confirm" holds one box for each open question, from the same list as the questions screen, so the two counts cannot differ. A part of the brief with nothing in it says "To be confirmed". The PDF and the copied text still list every open point. The client's words behind a line are a tooltip and a description for screen readers, so touch screens do not show them. They can be seen in green in the message.

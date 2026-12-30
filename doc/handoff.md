@@ -1,5 +1,7 @@
 # Handoff, 2026-12-30
 
+> On 2026-12-31 the Review screen was replaced, see decision 35. The parts about `review-view.tsx` and `answer.tsx` below are history.
+
 Where the work stands, for whoever continues. The reasons are in [decisions.md](decisions.md) (23 to 32), how it works is in [architecture.md](architecture.md), and what is left is in [todo.md](todo.md).
 
 Everything below is on the branch `review-screens-and-fixes`, together with the newest `main` (server hosting, daily limits and checks on what the AI returns).

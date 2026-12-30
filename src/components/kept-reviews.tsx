@@ -29,7 +29,7 @@ export function KeptReviews({ kept }: { kept: Kept[] }) {
       <ul className={styles.list}>
         {kept.map((item) => (
           <li key={item.id} className={styles.item}>
-            <button type="button" className={`${styles.point} ${styles.kept}`} onClick={() => openKept(item.id)}>
+            <button type="button" className={styles.point} onClick={() => openKept(item.id)}>
               <span className={styles.title}>{start(item.draft.message)}</span>
               <span className={styles.reason}>Kept {when(item.keptAt)}{item.saved.copies.length > 0 && ", also saved with a link"}</span>
             </button>

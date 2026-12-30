@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewErrorSchema, ReviewSuccessSchema, RewordSuccessSchema, type ExtractedPoint } from "@/lib/contract";
 import { buildReview } from "@/lib/rules/review";
-import { MAX_PER_ADDRESS_PER_DAY, MAX_PER_DAY, MAX_PER_WINDOW, takeReview } from "@/server/limit";
+import { aiLimitMessage, MAX_PER_ADDRESS_PER_DAY, MAX_PER_DAY, MAX_PER_WINDOW, takeReview, waitInWords } from "@/server/limit";
 
 /** A stand-in for api.anthropic.com. The real route and the real SDK talk to it over HTTP. */
 type Call = { url: string; headers: IncomingHttpHeaders; body: Record<string, unknown> };
@@ -273,7 +273,16 @@ it("limits one visitor, even with a false address in front and requests at the s
   expect(responses.filter((response) => response.status === 200)).toHaveLength(MAX_PER_WINDOW);
   const refused = responses.find((response) => response.status === 429)!;
   expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
-  expect(await codeOf(refused)).toBe("rate_limited");
+  const { error } = (await refused.json()) as { error: { code: string; message: string } };
+  expect(error.code).toBe("rate_limited");
+  expect(error.message).toBe("You have reached the limit of 10 AI tries in 10 minutes. Everyone on your internet connection shares it. Try again in 10 minutes.");
+});
+
+it("says how long to wait, for each kind of limit", () => {
+  expect([1, 60, 61, 3_540, 3_600, 3_601, 86_400].map(waitInWords)).toEqual(["1 minute", "1 minute", "2 minutes", "59 minutes", "1 hour", "2 hours", "24 hours"]);
+  const over = { ok: false, reason: "daily_limit", retryAfterSeconds: 7_200 } as const;
+  expect(aiLimitMessage({ ...over, forEveryone: false })).toContain("60 AI tries a day");
+  expect(aiLimitMessage({ ...over, forEveryone: true })).toBe("The AI has reached its limit for today, for all visitors. Try again in 2 hours.");
 });
 
 it("opens the limit again after the window, and has a daily limit for everyone", () => {

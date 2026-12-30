@@ -22,18 +22,27 @@ test.beforeEach(({ page }) => {
 const answerWith = (page: Page, status: number, body: object) =>
   page.route("**/api/review", (route) => route.fulfill({ status, json: { requestId: "r1", ...body } }));
 
-async function review(page: Page, button = "Review message") {
+async function review(page: Page, button = "Get the questions") {
   await page.goto("/");
   await page.getByLabel("Paste one message").fill(MESSAGE);
   await page.getByRole("button", { name: button }).click();
-  await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Ask your client", level: 1 })).toBeFocused();
 }
 
-/** Phones fold the confirmed points. */
-async function unfold(page: Page) {
-  const button = page.getByRole("button", { name: /^Show .*confirmed point/ });
-  if (await button.isVisible()) await button.click();
+/** The clear words, marked in the client's message. */
+const clear = (page: Page) => page.getByLabel("Full message").locator("mark");
+/** What the brief says. The sheet for the PDF is on every screen, and it is only seen on paper. */
+const paper = (page: Page) => page.locator("[data-print-sheet]");
+const asked = (page: Page) => page.getByRole("region", { name: /^Questions/ });
+
+/** Writes an answer under the question that has these words, and presses Enter. */
+async function answer(page: Page, question: RegExp, text: string) {
+  const box = page.getByRole("textbox", { name: question });
+  await box.fill(text);
+  await box.press("Enter");
+  await expect(box).toBeHidden();
 }
+const DEADLINE = /^Answer: When do you need/;
 
 test("from message to brief to questions", async ({ page }) => {
   await answerWith(page, 200, { extraction: EXTRACTION });
@@ -41,22 +50,21 @@ test("from message to brief to questions", async ({ page }) => {
   await review(page);
   expect((await sent).postData()).not.toContain("owner@bakery.com");
 
-  await unfold(page);
-  const confirmed = page.getByRole("region", { name: /^Confirmed/ });
-  await expect(confirmed.getByRole("listitem")).toHaveCount(2);
-  await expect(confirmed).toContainText("One point was left out");
-  await confirmed.getByRole("button", { name: /^5 pages/ }).click();
-  await expect(page.locator("mark")).toHaveText("5 pages");
-  await expect(page.locator("mark")).toBeInViewport();
+  // "modern" is not marked: it is one of the questions.
+  await expect(clear(page)).toHaveText(["website", "5 pages"]);
+  await expect(page.getByLabel("Full message")).toHaveText(MESSAGE.replace("owner@bakery.com", "[email removed]"));
 
-  // Add an answer the user already knows.
-  await page.getByRole("button", { name: "Add answer for Deadline" }).click();
-  await page.getByLabel("Your answer").fill("1 March");
-  await page.keyboard.press("Enter");
-  await expect(confirmed).toContainText("Deadline: 1 March");
+  await expect(asked(page).getByRole("listitem")).toHaveCount(7);
+  await answer(page, DEADLINE, "1 March");
+  await expect(paper(page)).toContainText("1 March");
+  // The keyboard goes on to the next question.
+  await expect(page.getByRole("textbox", { name: /^Answer: What is the main thing/ })).toBeFocused();
 
   await page.getByRole("link", { name: "Open the brief" }).click();
-  await expect(page.getByRole("heading", { name: "Brief", level: 1 })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Your brief", level: 1 })).toBeFocused();
+  // The point that is not in the message is not used, and the page says so.
+  await page.getByText("Left out: 1").click();
+  await expect(page.getByText("One point of the AI is not in the message")).toBeVisible();
   await page.locator("textarea").nth(1).fill("Five pages");
   await page.getByRole("button", { name: "Copy brief" }).click();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -69,10 +77,10 @@ test("from message to brief to questions", async ({ page }) => {
   await page.reload();
   await expect(page.locator("textarea").nth(1)).toHaveValue("Five pages");
 
-  await page.getByRole("link", { name: "Questions", exact: true }).click();
-  await expect(page.getByRole("listitem")).toHaveCount(7);
+  await page.getByRole("link", { name: "Ask your client", exact: true }).click();
+  await expect(asked(page)).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole("heading", { name: "Brief", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your brief", level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: "New message" }).click();
   await page.getByRole("button", { name: "Delete it and start new" }).click();
@@ -85,23 +93,39 @@ test("falls back to the basic check when the AI fails", async ({ page }) => {
   await answerWith(page, 502, { error: { code: "ai_failed", message: "The AI could not read this message." } });
   await review(page);
   await expect(page.getByText("The AI could not read this message. Only the basic check ran.")).toBeVisible();
-  await expect(page.getByRole("region", { name: /^Confirmed/ })).toContainText("Nothing is confirmed yet");
+  await expect(clear(page)).toHaveCount(0);
 
   // Trying again keeps what the user already added.
-  await page.getByRole("button", { name: "Add answer for Deadline" }).click();
-  await page.getByLabel("Your answer").fill("1 March");
-  await page.keyboard.press("Enter");
+  await answer(page, DEADLINE, "1 March");
   await answerWith(page, 200, { extraction: EXTRACTION });
   await page.getByRole("button", { name: "Try the AI again" }).click();
-  await expect(page.getByRole("region", { name: /^Confirmed/ })).toContainText("5 pages");
-  await expect(page.getByRole("region", { name: /^Confirmed/ })).toContainText("Deadline: 1 March");
+  await expect(clear(page).last()).toHaveText("5 pages");
+  await expect(paper(page)).toContainText("1 March");
+});
+
+test("the kind of project decides the questions, and its list opens downwards", async ({ page }) => {
+  await answerWith(page, 200, { extraction: EXTRACTION });
+  await review(page);
+  const kind = page.getByLabel("Questions for", { exact: true });
+  await expect(kind).toHaveValue("website");
+  await page.getByRole("button", { name: "Show 2 more" }).click();
+  await expect(asked(page)).toContainText("sign up and log in");
+  await kind.selectOption({ label: "Design" });
+  await expect(asked(page)).not.toContainText("sign up and log in");
+  await page.reload();
+  await expect(kind).toHaveValue("design");
+  await kind.click();
+  const [box, option] = [await kind.boundingBox(), await page.getByRole("option", { name: "Something else" }).boundingBox()];
+  // Touch screens use their own list, which the page cannot measure.
+  if (option) expect(option.y).toBeGreaterThan(box!.y + box!.height - 1);
+  expect(problems).toEqual([]);
 });
 
 test("cancelling keeps the message", async ({ page }) => {
   await page.route("**/api/review", () => {});
   await page.goto("/");
   await page.getByLabel("Paste one message").fill(MESSAGE);
-  await page.getByRole("button", { name: "Review message" }).click();
+  await page.getByRole("button", { name: "Get the questions" }).click();
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByLabel("Paste one message")).toHaveValue(MESSAGE);
 });
@@ -113,13 +137,13 @@ test("checking without the AI sends nothing", async ({ page }) => {
     return route.abort();
   });
   await review(page, "Check without AI");
-  await expect(page.getByRole("region", { name: /^Unclear/ })).toContainText("modern");
+  await expect(asked(page)).toContainText("modern");
   expect(requests).toBe(0);
 });
 
 test("explains an empty message and moves to the box", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Review message" }).click();
+  await page.getByRole("button", { name: "Get the questions" }).click();
   await expect(page.getByText("Paste your client's message first.")).toBeVisible();
   await expect(page.getByLabel("Paste one message")).toBeFocused();
 });
@@ -128,7 +152,7 @@ test("shows a message with HTML in it as plain text", async ({ page }) => {
   await answerWith(page, 200, { extraction: { ...EXTRACTION, points: [] } });
   await page.goto("/");
   await page.getByLabel("Paste one message").fill('We need a site <img src=x onerror="window.hacked=1"> now');
-  await page.getByRole("button", { name: "Review message" }).click();
+  await page.getByRole("button", { name: "Get the questions" }).click();
   await expect(page.getByText("<img src=x")).toBeVisible();
   expect(await page.evaluate(() => "hacked" in window)).toBe(false);
 });
@@ -138,7 +162,19 @@ test("the first screen fits the window, so nobody has to scroll", async ({ page 
   for (const [width, height] of [[1705, 896], [1920, 1080], [1366, 650], [1024, 768], [390, 664]] as const) {
     await page.setViewportSize({ width, height });
     expect(await page.evaluate(() => document.documentElement.scrollHeight), `${width}x${height}`).toBeLessThanOrEqual(height);
-    await expect(page.getByRole("button", { name: "Review message" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Get the questions" })).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("a laptop shows the message, seven questions and their boxes without scrolling", async ({ page }) => {
+  await answerWith(page, 200, { extraction: EXTRACTION });
+  await review(page);
+  for (const [width, height] of [[1366, 768], [1440, 800], [1680, 900], [1920, 1080]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(asked(page).getByRole("textbox")).toHaveCount(7);
+    await expect(asked(page).getByRole("textbox").last(), `${width}x${height}`).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel("Full message")).toBeInViewport({ ratio: 1 });
   }
 });
 
@@ -150,7 +186,7 @@ test("nothing is wider than the screen", async ({ page }) => {
   for (const [width, height, text = 100] of sizes) {
     await page.setViewportSize({ width, height });
     await page.evaluate((percent) => (document.documentElement.style.fontSize = `${percent}%`), text);
-    for (const hash of ["#review", "#brief", "#questions"]) {
+    for (const hash of ["#questions", "#brief"]) {
       await page.evaluate((next) => (location.hash = next), hash);
       await expect(page.locator(`a[href="${hash}"][aria-current]`)).toBeVisible();
       const found = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, header: document.querySelector("header")!.offsetHeight }));
@@ -168,9 +204,9 @@ test("a retry never brings back or overwrites work from another tab", async ({ p
   await other.goto("/");
 
   // The user adds an answer in the other tab while the AI works.
-  let answer = () => {};
+  let finish = () => {};
   const waitForAnswer = async () => {
-    const held = new Promise<void>((resolve) => (answer = resolve));
+    const held = new Promise<void>((resolve) => (finish = resolve));
     await page.unroute("**/api/review");
     await page.route("**/api/review", async (route) => {
       await held;
@@ -179,19 +215,17 @@ test("a retry never brings back or overwrites work from another tab", async ({ p
     await page.getByRole("button", { name: "Try the AI again" }).click();
   };
   await waitForAnswer();
-  await other.getByRole("button", { name: "Add answer for Deadline" }).click();
-  await other.getByLabel("Your answer").fill("1 March");
-  await other.keyboard.press("Enter");
-  answer();
+  await answer(other, DEADLINE, "1 March");
+  finish();
   await expect(page.getByRole("main").getByText("Still no answer.")).toBeVisible();
-  await unfold(page);
-  await expect(page.getByText("Deadline: 1 March")).toBeVisible();
+  await expect(paper(page)).toContainText("1 March");
 
   // The user deletes everything in the other tab while the AI works.
   await waitForAnswer();
   await other.getByRole("button", { name: "New message" }).click();
   await other.getByRole("button", { name: "Delete it and start new" }).click();
-  answer();
+  await expect(other.getByLabel("Paste one message")).toBeVisible();
+  finish();
   await expect(page.getByLabel("Paste one message")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("briefready.draft"))).toBeNull();
 });
@@ -201,23 +235,26 @@ test("offers a new try when the second check did not run", async ({ page }) => {
   await answerWith(page, 200, { extraction: { ...EXTRACTION, points } });
   await review(page);
   await expect(page.getByText("The second check did not finish")).toBeVisible();
-  await expect(page.getByRole("region", { name: /^Confirmed/ })).toContainText("Nothing is confirmed yet");
+  await expect(clear(page)).toHaveCount(0);
   // A failed try says why and keeps the points.
   await answerWith(page, 429, { error: { code: "rate_limited", message: "You have used all AI reviews for now." } });
   await page.getByRole("button", { name: "Try the AI again" }).click();
   await expect(page.getByRole("main").getByText("You have used all AI reviews for now. The second check did not finish")).toBeVisible();
-  await expect(page.getByRole("region", { name: /^Unclear/ })).toContainText("5 pages");
+  await expect(asked(page)).toContainText("5 pages");
+  await page.getByRole("button", { name: "This is clear: 5 pages" }).click();
+  await expect(clear(page)).toHaveText(["5 pages"]);
   await answerWith(page, 200, { extraction: EXTRACTION });
   await page.getByRole("button", { name: "Try the AI again" }).click();
-  await expect(page.getByRole("region", { name: /^Confirmed/ })).toContainText("5 pages");
+  await expect(clear(page).last()).toHaveText("5 pages");
 });
 
 test("a reload while waiting saves no review and keeps the message", async ({ page }) => {
   await page.route("**/api/review", () => {});
   await page.goto("/");
   await page.getByLabel("Paste one message").fill(MESSAGE);
-  await page.getByRole("button", { name: "Review message" }).click();
+  await page.getByRole("button", { name: "Get the questions" }).click();
   await expect(page.getByRole("heading", { name: "Reading the message" })).toBeVisible();
+  await expect(page.getByText("The AI is reading this text now.")).toBeVisible();
   await page.reload();
   // The message comes back, without the hidden parts, so the user can start again.
   await expect(page.getByLabel("Paste one message")).toHaveValue(MESSAGE.replace("owner@bakery.com", "[email removed]"));
@@ -244,12 +281,16 @@ test("the example never replaces the user's text, and a long link does not widen
 test("keyboard users keep their place, and another tab's edit shows in the brief", async ({ page, context }) => {
   await answerWith(page, 200, { extraction: EXTRACTION });
   await review(page);
-  await unfold(page);
-  await page.getByRole("button", { name: "Mark as unclear: 5 pages" }).press("Enter");
-  await expect(page.getByRole("heading", { name: /^Confirmed/ })).toBeFocused();
-  await page.getByRole("button", { name: "Mark as confirmed: 5 pages" }).press("Enter");
+  await page.getByRole("link", { name: "Your brief", exact: true }).click();
+  await page.getByRole("button", { name: "Remove: 5 pages" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Project brief" })).toBeFocused();
+  // A line that was wrong is a question again, and its words are not marked any more.
+  await page.getByRole("link", { name: "Ask your client", exact: true }).click();
+  await expect(clear(page)).toHaveText(["website"]);
+  await page.getByRole("button", { name: "This is clear: 5 pages" }).press("Enter");
+  await expect(clear(page)).toHaveText(["website", "5 pages"]);
 
-  await page.getByRole("link", { name: "Brief", exact: true }).click();
+  await page.getByRole("link", { name: "Your brief", exact: true }).click();
   const other = await context.newPage();
   await other.goto("/#brief");
   await other.locator("textarea").nth(1).fill("Ten pages");
@@ -266,24 +307,23 @@ test("a stored draft this page cannot read can be deleted", async ({ page }) => 
   expect(await page.evaluate(() => localStorage.getItem("briefready.draft"))).toBeNull();
 });
 
-test("the counts filter the groups, and a guess stands beside its missing item", async ({ page }) => {
+test("an answer is kept when the user leaves its box, but not while they look something up", async ({ page }) => {
   await answerWith(page, 200, { extraction: EXTRACTION });
   await review(page);
-  const region = (name: RegExp) => page.getByRole("region", { name });
-  await expect(region(/^Missing/)).toContainText("Usual guess, not said by the client: Two rounds of changes");
-  const missing = page.getByRole("button", { name: /^Missing/ });
-  await missing.click();
-  await expect(region(/^Missing/)).toBeVisible();
-  await expect(region(/^Confirmed/)).toBeHidden();
-  await missing.click();
-  await expect(region(/^Confirmed/)).toBeVisible();
-
-  const settled = page.getByRole("progressbar");
-  await expect(settled).toHaveAttribute("aria-valuenow", "1");
-  await page.getByRole("button", { name: "Add answer for Deadline" }).click();
-  await page.getByLabel("Your answer").fill("1 March");
-  await page.keyboard.press("Enter");
-  await expect(settled).toHaveAttribute("aria-valuenow", "2");
+  const box = page.getByRole("textbox", { name: DEADLINE });
+  await box.fill("1 M");
+  // Another window: the box loses the keyboard, but it stays the active part of this page.
+  await box.evaluate((input) => input.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  await page.waitForTimeout(400);
+  await expect(box).toHaveValue("1 M");
+  await box.fill("1 March");
+  await page.getByRole("link", { name: "Your brief", exact: true }).click();
+  await expect(page.locator("textarea", { hasText: "1 March" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Still to confirm 8" })).toBeVisible();
+  // Taking the answer out asks again.
+  await page.getByRole("button", { name: "Remove: 1 March" }).click();
+  await page.getByRole("link", { name: "Ask your client", exact: true }).click();
+  await expect(box).toHaveValue("");
   expect(problems).toEqual([]);
 });
 
@@ -344,12 +384,44 @@ test("prints only the brief, with the name of the file", async ({ page }) => {
   await page.getByRole("button", { name: "Save as PDF" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-printed", "Project brief");
   await page.emulateMedia({ media: "print" });
-  const paper = page.locator("[data-print-sheet]");
-  await expect(paper).toBeVisible();
-  await expect(paper).toContainText("5 pages");
-  await expect(paper).toContainText("DeadlineTo be confirmed");
+  await expect(paper(page)).toBeVisible();
+  await expect(paper(page)).toContainText("5 pages");
+  await expect(paper(page)).toContainText("DeadlineTo be confirmed");
   await expect(page.getByRole("banner")).toBeHidden();
   await expect(page.getByRole("main")).toBeHidden();
+});
+
+test("an answer typed in the brief replaces its open line, on the page, in the PDF and in the copy", async ({ page }) => {
+  await answerWith(page, 200, { extraction: EXTRACTION });
+  await review(page);
+  await page.getByRole("link", { name: "Open the brief" }).click();
+  const brief = page.getByRole("region", { name: "Project brief" });
+  const missing = page.getByRole("region", { name: /^Still to confirm/ });
+  // The heading itself is open here, so there is no second way to add a deadline that would leave it open.
+  await expect(brief.getByRole("button", { name: "Add a line to Deadline" })).toHaveCount(0);
+  await expect(missing.getByRole("textbox")).toHaveCount(9);
+  await expect(missing.getByLabel('Answer: Look ("modern")', { exact: true })).toBeVisible();
+  await missing.getByLabel("Answer: Deadline", { exact: true }).fill("23 January 2027");
+  await missing.getByLabel("Answer: Deadline", { exact: true }).press("Enter");
+  await missing.getByLabel("Answer: Languages", { exact: true }).fill("Hindi and English");
+  // Leaving the box saves it too.
+  await page.getByLabel("Project name").click();
+  await expect(brief.locator("textarea", { hasText: "Languages: Hindi and English" })).toBeVisible();
+  await expect(missing.getByLabel("Answer: Deadline", { exact: true })).toHaveCount(0);
+  await expect(missing.getByLabel("Answer: Languages", { exact: true })).toHaveCount(0);
+  await expect(missing.getByRole("textbox")).toHaveCount(7);
+  await expect(brief.getByRole("button", { name: "Add a line to Deadline" })).toBeVisible();
+  await expect(paper(page)).toContainText("23 January 2027");
+  await expect(paper(page)).not.toContainText("Languages: To be confirmed");
+  await expect(paper(page)).not.toContainText("DeadlineTo be confirmed");
+  await page.getByRole("button", { name: "Copy brief" }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied.replaceAll("\r\n", "\n")).toContain("Deadline\n- 23 January 2027");
+  expect(copied).not.toContain("Languages: To be confirmed");
+  // Taking the answer out opens the line again.
+  await brief.getByRole("button", { name: "Remove: 23 January 2027" }).click();
+  await expect(missing.getByLabel("Answer: Deadline", { exact: true })).toBeVisible();
+  expect(problems).toEqual([]);
 });
 
 test("the PDF has the project's name, and no room for the web address", async ({ page }) => {
@@ -369,37 +441,27 @@ test("the PDF has the project's name, and no room for the web address", async ({
   expect(problems).toEqual([]);
 });
 
-test("an unclear point can be answered in the review and in the brief, and reaches the client", async ({ page }) => {
+test("an unclear wish is asked, answered and in the brief", async ({ page }) => {
   await answerWith(page, 200, { extraction: EXTRACTION });
   await review(page);
-  await page.getByRole("button", { name: /^Copy 7 questions/ }).click();
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
-  await page.getByRole("link", { name: "Questions", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Message to your client" })).toContainText(copied.split("\n").at(-1)!);
-  await page.goBack();
-
-  await page.getByRole("button", { name: "Add answer for colours" }).click();
-  await page.getByLabel("Your answer").fill("Green and white");
-  await page.keyboard.press("Enter");
-  await unfold(page);
-  await expect(page.getByRole("region", { name: /^Confirmed/ })).toContainText("Green and white");
-  await expect(page.getByRole("region", { name: /^Confirmed/ })).toContainText("In your words.");
-
+  await page.getByRole("button", { name: "Show 2 more" }).click();
+  await page.getByRole("button", { name: "Copy 9 questions" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('9. You wrote "modern".');
+  await answer(page, /Not sure about colours/, "Green and white");
+  await answer(page, /You wrote "modern"/, "Like the site of our city museum");
+  await expect(clear(page).first()).toHaveText("modern website");
   await page.getByRole("link", { name: "Open the brief" }).click();
   const brief = page.getByRole("region", { name: "Project brief" });
   await expect(brief.locator("textarea", { hasText: "Green and white" })).toBeVisible();
-  await brief.getByRole("button", { name: "Add answer for Deadline" }).click();
-  await page.getByLabel("Your answer").fill("1 March");
-  await page.keyboard.press("Enter");
-  await expect(brief.locator("textarea", { hasText: "1 March" })).toBeVisible();
-  await expect(brief.getByRole("button", { name: "Add answer for Deadline" })).toBeHidden();
+  await expect(brief.locator("textarea", { hasText: 'Look ("modern"): Like the site' })).toBeVisible();
+  await expect(page.getByLabel("Answer: Languages", { exact: true })).toHaveAttribute("placeholder", "To be confirmed");
   expect(problems).toEqual([]);
 });
 
 test("fits the questions to the project, and goes back", async ({ page }) => {
   await answerWith(page, 200, { extraction: EXTRACTION });
   await review(page);
-  await page.getByRole("link", { name: "Questions", exact: true }).click();
+  await page.getByRole("link", { name: "Ask your client", exact: true }).click();
   await page.route("**/api/questions", async (route) => {
     const { questions } = route.request().postDataJSON() as { questions: { id: string }[] };
     expect(questions.map(({ id }) => id)).toContain("content");
@@ -451,13 +513,13 @@ test("saves with a link, opens it on another device and deletes it", async ({ pa
   const other = await (await browser.newContext()).newPage();
   await server(other);
   await other.goto(link);
-  await expect(other.getByRole("region", { name: /^Confirmed/ })).toContainText("5 pages");
-  await expect(other).toHaveURL(/\/#review$/);
+  await expect(clear(other).last()).toHaveText("5 pages");
+  await expect(other).toHaveURL(/\/#questions$/);
 
   // This device has the same project open, so it does not become a second one.
   await page.goto(link);
-  await expect(page).toHaveURL(/\/#review$/);
-  await page.getByRole("link", { name: "Brief", exact: true }).click();
+  await expect(page).toHaveURL(/\/#questions$/);
+  await page.getByRole("link", { name: "Your brief", exact: true }).click();
   await page.locator("textarea").first().fill("A shop");
   await page.getByRole("button", { name: "Saved link" }).click();
   await expect(page.getByText("You changed something since the newest link.")).toBeVisible();
@@ -469,21 +531,22 @@ test("saves with a link, opens it on another device and deletes it", async ({ pa
   await other.goto(link);
   await expect(other.getByText("There is no project for this link.")).toBeVisible();
   await other.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(other.getByRole("region", { name: /^Confirmed/ })).toContainText("5 pages");
+  await expect(clear(other).last()).toHaveText("5 pages");
 });
 
 test("keeps a review, starts a new one, and opens or deletes the old one", async ({ page }) => {
   await answerWith(page, 200, { extraction: EXTRACTION });
   await review(page);
-  await unfold(page);
-  await page.getByRole("button", { name: "Mark as unclear: 5 pages" }).click();
+  await page.getByRole("link", { name: "Your brief", exact: true }).click();
+  await page.getByRole("button", { name: "Remove: 5 pages" }).click();
+  await page.getByRole("link", { name: "Ask your client", exact: true }).click();
   const start = async (choice: string) => {
     await page.getByRole("button", { name: "New message" }).click();
     await page.getByRole("button", { name: choice }).click();
   };
   await page.getByRole("button", { name: "New message" }).click();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ask your client", level: 1 })).toBeVisible();
 
   await start("Keep it and start new");
   await expect(page.getByLabel("Paste one message")).toBeFocused();
@@ -502,8 +565,7 @@ test("keeps a review, starts a new one, and opens or deletes the old one", async
   await openList();
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await list.getByRole("button", { name: /^We need a modern website/ }).click();
-  await expect(page.getByRole("region", { name: /^Unclear/ })).toContainText("5 pages");
-  await expect(page.getByRole("region", { name: /^Unclear/ })).toContainText("You marked this as unclear.");
+  await expect(page.getByRole("button", { name: "This is clear: 5 pages" })).toBeVisible();
 
   await start("Keep it and start new");
   await openList();
@@ -532,18 +594,12 @@ test("a full browser says so and loses nothing", async ({ page }) => {
   await page.getByRole("button", { name: "Keep it and start new" }).click();
   await expect(page.getByText("no room to keep another review")).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("region", { name: /^Confirmed/ })).toContainText("5 pages");
+  await expect(clear(page).last()).toHaveText("5 pages");
 });
 
-test("a removed word comes back, and a link keeps the open review", async ({ page }) => {
+test("a link keeps the open review", async ({ page }) => {
   await answerWith(page, 200, { extraction: EXTRACTION });
   await review(page);
-  const word = page.getByRole("button", { name: 'Mark "modern" as clear' });
-  await word.click();
-  await expect(word).toBeHidden();
-  await page.getByRole("button", { name: "Bring back the removed word" }).click();
-  await expect(word).toBeVisible();
-
   const draft = { version: 1, message: "A poster for our school fair", extraction: null, aiNote: null, type: null, labels: {}, answers: {}, clearWords: [], edits: {}, added: [], wording: {} };
   await page.route("**/api/projects", (route) => route.fulfill({ json: { requestId: "r", draft, expiresAt: "2027-01-29T00:00:00.000Z" } }));
   await page.goto(`/#open=${"s".repeat(43)}`);

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-31
+- Two screens instead of three: "Ask your client" and "Your brief". Each one says what it is for and what to do next (decision 35).
+- Every question has a box for its answer. The answer goes into the brief with its topic. Questions about vague words can be answered too.
+- "Unclear", "Missing", "Vague words", "Mark confirmed" and "Add answer" are gone from the page.
+- The client's message stands in its own box on the left.
+- The questions stand in a box titled "Questions to send to your client", with the copy button in its lilac title bar.
+- The list "Already clear" is gone. The clear words are marked in green in the client's message, and the lines are in the brief. "Left out" moved to the brief.
+- Fixed: the side column had its own scrollbar inside the page.
+- The three steps and most helper texts are gone. Each answer stands beside its question, so a laptop shows the message and seven questions without scrolling (decision 36).
+- "Project type" is now "Questions for" at the top of the page. Its list grows out of the field when it opens. Its list has the look of the page.
+- Fixed: an answer typed in the brief left its "To be confirmed" standing. Each one is a box now, and the answer replaces it on the page, in the PDF and in the copied text.
+- The brief is two boxes: the brief as a clean page, and "Still to confirm" with a box for every missing answer. The checklist and "Left out" are folded. The client's words behind a line show when the mouse rests on it (decision 37).
+- Over the limit, the page says which limit it is, that people on the same connection share it, and how long to wait.
+- Fixed: "Ready to quote?" counted 8 decisions while 10 questions were open. It counts the questions now.
+- Fixed: the deadline line in the brief started with a bracket.
+
 ## 2026-12-30
 - New look on every screen: a sage panel in an off-white frame, heavy titles, thin lines, square corners and one lilac accent. Our own drawing on the first screen (decision 34).
 - The first screen fits the window without scrolling. Kept reviews moved to a button in the header.

@@ -3,7 +3,7 @@ import { APIConnectionTimeoutError, APIUserAbortError } from "@anthropic-ai/sdk"
 import type { z } from "zod";
 import { readConfig } from "@/server/config";
 import { isJson, isOtherSite, parseJson, readBody, type Refuse } from "@/server/http";
-import { addressOf, type LimitResult } from "@/server/limit";
+import { addressOf, aiLimitMessage, type LimitResult } from "@/server/limit";
 import { log } from "@/server/log";
 
 /** Room for the longest message, even when every character needs six bytes in JSON. */
@@ -29,11 +29,7 @@ export async function acceptAiCall<T>(
   const limit = take(addressOf(request.headers));
   if (!limit.ok) {
     if (limit.reason === "daily_limit") log("warn", "daily_limit_reached", { forEveryone: limit.forEveryone });
-    const message =
-      limit.reason === "daily_limit"
-        ? limit.forEveryone ? "The AI has reached its limit for today." : "You have used the AI as often as we allow for today."
-        : `You have used the AI as often as we allow for now. Try again in ${Math.ceil(limit.retryAfterSeconds / 60)} minutes.`;
-    return refuse(429, limit.reason, message, { "Retry-After": String(limit.retryAfterSeconds) });
+    return refuse(429, limit.reason, aiLimitMessage(limit), { "Retry-After": String(limit.retryAfterSeconds) });
   }
   return { input: parsed.data, apiKey: config.ANTHROPIC_API_KEY };
 }

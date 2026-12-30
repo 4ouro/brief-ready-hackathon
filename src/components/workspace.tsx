@@ -15,7 +15,6 @@ import { PasteView } from "./paste-view";
 import { PrintSheet } from "./print-sheet";
 import { QuestionsView } from "./questions-view";
 import { RequestCard } from "./request-card";
-import { ReviewView } from "./review-view";
 import { OpenSaved, secretIn } from "./saved";
 import { Art } from "./art";
 import { KeptReviews } from "./kept-reviews";
@@ -25,9 +24,8 @@ import ui from "./ui.module.css";
 import styles from "./workspace.module.css";
 
 const VIEWS = [
-  { hash: "#review", label: "Review" },
-  { hash: "#brief", label: "Brief" },
-  { hash: "#questions", label: "Questions" },
+  { hash: "#questions", label: "Ask your client" },
+  { hash: "#brief", label: "Your brief" },
 ];
 
 function subscribeToHash(listener: () => void) {
@@ -71,7 +69,7 @@ function Waiting({ message, onCancel }: { message: string; onCancel: () => void 
         <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={onCancel}>Cancel</button>
       </div>
       <div className={styles.columns}>
-        <RequestCard message={message} />
+        <RequestCard message={message} note="The AI is reading this text now." />
         <Card title="Checking each point against the client's words">
           <Art />
         </Card>
@@ -83,7 +81,7 @@ function Waiting({ message, onCancel }: { message: string; onCancel: () => void 
 export function Workspace({ aiOn, canSave }: { aiOn: boolean; canSave: boolean }) {
   const { draft, saved, kept, problem, unreadable } = useDraft();
   const hash = useHash();
-  const view = VIEWS.some((item) => item.hash === hash) ? hash : "#review";
+  const view = VIEWS.some((item) => item.hash === hash) ? hash : "#questions";
   const secret = secretIn(hash);
   const [waiting, setWaiting] = useState<string | null>(null);
   const [startText, setStartText] = useState("");
@@ -109,7 +107,7 @@ export function Workspace({ aiOn, canSave }: { aiOn: boolean; canSave: boolean }
     for (const leaving of ["beforeunload", "pagehide"]) {
       window.addEventListener(leaving, () => running.current?.abort(), { signal: events.signal });
     }
-    // A button can remove itself, for example "Mark unclear". Keyboard users then continue at the heading of its card.
+    // A button can remove itself, for example "Remove". Keyboard users then continue at the heading of its card.
     const keepPlace = ({ target }: Event) => {
       const card = (target as Element).closest?.("section[aria-labelledby]");
       setTimeout(() => {
@@ -158,7 +156,8 @@ export function Workspace({ aiOn, canSave }: { aiOn: boolean; canSave: boolean }
           return { ...current, extraction, aiNote: null, labels: {}, edits: {} };
         });
       }
-      announce(extraction ? "The review is ready" : `${aiProblem} ${retried?.extraction ? "Your points are unchanged." : "The basic check is ready."}`);
+      // After a first try the page itself gives the reason, so it is not said twice.
+      announce(extraction ? "Your questions are ready" : retried ? `${aiProblem} ${retried.extraction ? "Your points are unchanged." : "The basic check is ready."}` : "The AI did not finish. The basic check is ready.");
     } catch (error) {
       // Cancelled. If a newer review has started, it owns the screen now.
       if (!controller.signal.aborted) throw error;
@@ -222,10 +221,8 @@ export function Workspace({ aiOn, canSave }: { aiOn: boolean; canSave: boolean }
         <PasteView aiOn={aiOn} canSave={canSave} startText={startText} onReview={review} />
       ) : view === "#brief" ? (
         <BriefView draft={draft} review={result} brief={brief!} saved={canSave ? saved : null} />
-      ) : view === "#questions" ? (
-        <QuestionsView draft={draft} review={result} aiOn={aiOn} />
       ) : (
-        <ReviewView draft={draft} review={result} onRetry={aiOn ? () => review(draft.message, true, draft) : null} />
+        <QuestionsView draft={draft} review={result} aiOn={aiOn} onRetry={aiOn ? () => review(draft.message, true, draft) : null} />
       )}
       {showDraft && <PrintSheet brief={brief!} name={draft.name} />}
       {secret && <OpenSaved key={secret} secret={secret} />}

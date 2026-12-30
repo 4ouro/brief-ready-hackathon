@@ -2,7 +2,7 @@ import { PROJECT_SECRET_HEADER } from "@/lib/contract";
 import { SaveRequestSchema } from "@/lib/draft";
 import { readConfig } from "@/server/config";
 import { isJson, isOtherSite, NO_STORE, parseJson, readBody, refuser, type Refuse } from "@/server/http";
-import { addressOf, takeProjectCall } from "@/server/limit";
+import { addressOf, takeProjectCall, waitInWords } from "@/server/limit";
 import { log } from "@/server/log";
 import { deleteProject, openProject, saveProject } from "@/server/project-service";
 
@@ -24,8 +24,7 @@ async function handle(
 
   const limit = takeProjectCall(addressOf(request.headers));
   if (!limit.ok) {
-    const wait = Math.ceil(limit.retryAfterSeconds / 60);
-    return refuse(429, limit.reason, `Too many requests for now. Try again in ${wait} minutes.`, { "Retry-After": String(limit.retryAfterSeconds) });
+    return refuse(429, limit.reason, `Too many requests for now. Try again in ${waitInWords(limit.retryAfterSeconds)}.`, { "Retry-After": String(limit.retryAfterSeconds) });
   }
 
   try {

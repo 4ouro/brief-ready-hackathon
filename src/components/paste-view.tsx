@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleAlert, CircleDashed, CircleHelp } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { MAX_MESSAGE_LENGTH, MIN_MESSAGE_LENGTH } from "@/lib/contract";
 import { maskPrivate } from "@/lib/rules/mask";
@@ -13,12 +13,12 @@ const EXAMPLE = `Hi! I run a small bakery and I need a modern website with 5 pag
 
 I will send the photos. I do not have a logo yet. We want to open the shop by 15 March, so ASAP is best.`;
 
-/** The three labels, explained before the user meets them. */
-const LABELS = [
-  { icon: Check, tone: "ok", title: "Confirmed", text: "What the client said, in their own words" },
-  { icon: CircleHelp, tone: "warn", title: "Unclear", text: "Vague words, doubts and contradictions" },
-  { icon: CircleDashed, tone: "bad", title: "Missing", text: "What nobody has decided yet" },
-] as const;
+/** How it works, in the words of the next screens. */
+const STEPS = [
+  { title: "Paste the message", text: "We find what your client left out" },
+  { title: "Ask your client", text: "The questions are ready to send" },
+  { title: "Send your price", text: "With a brief you both agree on" },
+];
 
 function problemWith(message: string): string | null {
   // The hidden parts count as they are sent.
@@ -64,7 +64,7 @@ export function PasteView({ aiOn, canSave, startText, onReview }: {
         <div className={styles.heroParts}>
           <Art />
           <form className={styles.heroSide} onSubmit={submit} noValidate>
-            <p>Know what your client really asked for. Paste their message and see what is confirmed, what is unclear and what is missing before you send a price.</p>
+            <p>Paste your client&apos;s message. You get the questions to ask before you give a price, and a brief that fills in with the answers.</p>
             <div className={styles.messageBox}>
               <div className={`${styles.row} ${styles.between}`}>
                 <label htmlFor="message">Paste one message</label>
@@ -100,7 +100,7 @@ export function PasteView({ aiOn, canSave, startText, onReview }: {
               </p>
             )}
             <div className={styles.row}>
-              <button type="submit" className={`${ui.button} ${ui.primary} ${styles.wideButton}`}>Review message</button>
+              <button type="submit" className={`${ui.button} ${ui.primary} ${styles.wideButton}`}>Get the questions</button>
               {aiOn && <button type="button" className={`${ui.button} ${ui.quiet}`} onClick={() => start(false)}>Check without AI</button>}
             </div>
             <p id="message-help" className={`${ui.help} ${styles.privacy}`}>
@@ -111,11 +111,11 @@ export function PasteView({ aiOn, canSave, startText, onReview }: {
           </form>
         </div>
       </div>
-      <ul className={styles.labels} aria-label="What you get">
-        {LABELS.map(({ icon: Icon, tone, title, text }) => (
-          <li key={title}><strong><Icon aria-hidden strokeWidth={2} className={styles[tone]} />{title}</strong> {text}</li>
+      <ol className={styles.labels} aria-label="How it works">
+        {STEPS.map(({ title, text }, index) => (
+          <li key={title}><strong><span className={styles.step}>{index + 1}</span> {title}</strong> {text}</li>
         ))}
-      </ul>
+      </ol>
     </main>
   );
 }

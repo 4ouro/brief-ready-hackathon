@@ -1,16 +1,17 @@
 "use client";
 
-import { ArrowRight, CircleDashed, FileDown, Plus, Trash2 } from "lucide-react";
+import { FileDown, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
-  briefAsText, checklistAsText, checklistLines, editLine, openText, SECTION_TITLE, withWording,
+  briefAsText, checklistAsText, checklistLines, confirmPoint, editLine, questionName, SECTION_TITLE,
   type BriefLine, type BriefSection, type Draft, type Section,
 } from "@/lib/draft";
+import { isAbout } from "@/lib/rules/decisions";
 import type { Review } from "@/lib/rules/review";
 import { announce } from "./announce";
-import { Answer, answerTo } from "./answer";
 import { updateDraft, type Saved } from "./draft-store";
 import { printBrief } from "./print-sheet";
+import { AnswerBox } from "./questions-view";
 import { SaveButton } from "./saved";
 import { Card, CopyButton } from "./ui";
 import ui from "./ui.module.css";
@@ -27,7 +28,7 @@ function Line({ line, section }: { line: BriefLine; section: Section }) {
   const remove = () => {
     updateDraft((draft) => editLine(draft, line.id, ""));
     // The user's own lines and answers are gone. A line from the message can be put back.
-    announce(line.quote ? "Removed from the brief. You can find it under Unclear in the review." : "Removed from the brief");
+    announce(line.quote ? "Removed from the brief. It is one of your questions now." : "Removed from the brief");
   };
   const source =
     line.from === "edited" ? "Edited by you." : line.from === "you" ? (line.quote ? "Confirmed by you." : "Added by you.") : "";
@@ -39,6 +40,7 @@ function Line({ line, section }: { line: BriefLine; section: Section }) {
         maxLength={1000}
         value={text}
         aria-label={`${SECTION_TITLE[section]}, line`}
+        title={[source, line.quote && `Client: \u201c${line.quote}\u201d`].filter(Boolean).join(" ")}
         // A line is one line. An Enter that picks a word on a Chinese or Japanese keyboard still works.
         onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && event.preventDefault()}
         onChange={(event) => {
@@ -54,11 +56,6 @@ function Line({ line, section }: { line: BriefLine; section: Section }) {
       <button type="button" className={`${ui.button} ${ui.iconOnly}`} aria-label={`Remove: ${line.text}`} onClick={remove}>
         <Trash2 aria-hidden strokeWidth={1.75} />
       </button>
-      {(source || line.quote) && (
-        <p className={ui.help}>
-          {source} {line.quote && <>Client: {"\u201c"}{line.quote}{"\u201d"}</>}
-        </p>
-      )}
     </li>
   );
 }
@@ -69,8 +66,8 @@ function AddLine({ section }: { section: Section }) {
   const [used, setUsed] = useState(false);
   if (text === null) {
     return (
-      <button type="button" className={`${ui.button} ${ui.quiet}`} autoFocus={used} onClick={() => { setText(""); setUsed(true); }} aria-label={`Add a line to ${SECTION_TITLE[section]}`}>
-        <Plus aria-hidden strokeWidth={1.75} /> Add a line
+      <button type="button" className={`${ui.button} ${ui.iconOnly} ${styles.addLine}`} autoFocus={used} onClick={() => { setText(""); setUsed(true); }} aria-label={`Add a line to ${SECTION_TITLE[section]}`} title="Add a line">
+        <Plus aria-hidden strokeWidth={1.75} />
       </button>
     );
   }
@@ -83,7 +80,7 @@ function AddLine({ section }: { section: Section }) {
   };
   return (
     <form
-      className={styles.row}
+      className={`${styles.row} ${styles.addForm}`}
       onSubmit={(event) => {
         event.preventDefault();
         add();
@@ -97,101 +94,108 @@ function AddLine({ section }: { section: Section }) {
   );
 }
 
-/** How much of the checklist is settled, as a ring. The words beside it say the same. */
-function Settled({ progress: { settled, total } }: { progress: Review["progress"] }) {
-  const left = total - settled;
-  return (
-    <div className={styles.settled}>
-      <svg viewBox="0 0 64 64" className={styles.ring} aria-hidden>
-        <circle cx="32" cy="32" r="27" pathLength={total} />
-        {settled > 0 && <circle cx="32" cy="32" r="27" pathLength={total} strokeDasharray={`${settled} ${total}`} />}
-        <text x="32" y="32">{settled}/{total}</text>
-      </svg>
-      <p>
-        <strong>{left === 0 ? "Every checklist decision is settled" : `${left} ${left === 1 ? "decision is" : "decisions are"} still open`}</strong>
-        <span className={ui.help}>{left === 0 ? "Read the brief once more before you quote." : "Add the answers you know, or ask the client."}</span>
-      </p>
-    </div>
-  );
-}
-
 /** `saved` is null when this site cannot store projects. */
 export function BriefView({ draft, review, brief, saved }: { draft: Draft; review: Review; brief: BriefSection[]; saved: Saved | null }) {
   const checklist = checklistLines(brief);
-  const questions = withWording(review.questions, draft);
+  const left = review.questions.length;
+  // Points that are in no question and not in the brief. They are shown, so nothing disappears without a word.
+  const leftOut = review.unclear.filter(
+    (point) =>
+      !review.loose.includes(point) &&
+      (point.reason === "not-agreed" || !review.open.some((decision) => decision.id === point.topic && isAbout(decision, point.quote))),
+  );
   return (
-    <main className={`${styles.main} ${styles.stack}`}>
+    <main className={`${styles.main} ${styles.stack} ${styles.work}`}>
       <div className={`${styles.row} ${styles.between}`}>
-        <h1 id="view-title" tabIndex={-1}>Brief</h1>
+        <div className={styles.intro}>
+          <h1 id="view-title" tabIndex={-1}>Your brief</h1>
+          <p>{left === 0 ? "Nothing is left to ask. Send it with your price." : "Fill in what is missing, then send it with your price."}</p>
+        </div>
         <div className={styles.row}>
           {saved && <SaveButton draft={draft} saved={saved} />}
-          <button type="button" className={`${ui.button} ${ui.secondary}`} aria-describedby="pdf-help" onClick={() => printBrief(draft.name)}>
+          <button type="button" className={`${ui.button} ${ui.secondary}`} title="Choose “Save as PDF” as the printer in the window that opens" onClick={() => printBrief(draft.name)}>
             <FileDown aria-hidden strokeWidth={1.75} /> Save as PDF
           </button>
           <CopyButton kind="primary" label="Copy brief" text={briefAsText(brief, draft.name)} />
         </div>
       </div>
       <div className={`${styles.columns} ${styles.columnsBrief}`}>
-        <Card title="Project brief">
-          <div className={styles.name}>
-            <label className={ui.help} htmlFor="project-name">Project name, optional</label>
-            <input
-              id="project-name"
-              className={ui.field}
-              value={draft.name}
-              maxLength={80}
-              autoComplete="off"
-              placeholder="Untitled project"
-              onChange={(event) => {
-                const name = event.target.value;
-                updateDraft((current) => ({ ...current, name }));
-              }}
-            />
-          </div>
-          {brief.map(({ section, lines, open }) => (
-            <section key={section} className={styles.section}>
-              <h3>{SECTION_TITLE[section]}</h3>
-              <div>
-                <ul>
-                  {lines.map((line) => <Line key={line.id} line={line} section={section} />)}
-                  {open.map(({ id, label }) => (
-                    <li key={id} className={styles.open}>
-                      <CircleDashed aria-hidden strokeWidth={1.75} /> <span>{openText(label)}</span>
-                      <Answer label={label || SECTION_TITLE[section]} save={answerTo(review, id)} />
+        <div className={styles.source}>
+          <Card title="Project brief">
+            <div className={`${styles.section} ${styles.name}`}>
+              <label htmlFor="project-name">Project name</label>
+              <input
+                id="project-name"
+                className={ui.field}
+                value={draft.name}
+                maxLength={80}
+                autoComplete="off"
+                placeholder="Optional"
+                onChange={(event) => {
+                  const name = event.target.value;
+                  updateDraft((current) => ({ ...current, name }));
+                }}
+              />
+            </div>
+            {brief.map(({ section, lines, open }) => (
+              <section key={section} className={styles.section}>
+                <h3>{SECTION_TITLE[section]}</h3>
+                {lines.length > 0 && <ul>{lines.map((line) => <Line key={line.id} line={line} section={section} />)}</ul>}
+                {lines.length === 0 && open.length > 0 && <p className={styles.waiting}>To be confirmed</p>}
+                {/* While the heading itself is the open question, a line here can only be its answer, and the box takes that. */}
+                {!review.open.some(({ label }) => label === SECTION_TITLE[section]) && <AddLine section={section} />}
+              </section>
+            ))}
+          </Card>
+        </div>
+        <div className={styles.side}>
+          {left > 0 && (
+            <div className={styles.ask}>
+              <Card title="Still to confirm" count={left}>
+                <ul className={styles.questions}>
+                  {review.questions.map((question) => (
+                    <li key={question.id} className={styles.missing}>
+                      <span>{questionName(review, question)}</span>
+                      <AnswerBox id={question.id} label={questionName(review, question)} placeholder="To be confirmed" draft={draft} review={review} />
                     </li>
                   ))}
                 </ul>
-                <AddLine section={section} />
-              </div>
-            </section>
-          ))}
-        </Card>
-        <div className={`${styles.sticky} ${styles.stack}`}>
-          <Card title="Ready to quote?">
-            <Settled progress={review.progress} />
-            {questions.length > 0 && (
-              <>
-                <h3 className={styles.sub}>Ask first</h3>
-                <ol className={styles.asks}>
-                  {questions.slice(0, 3).map((question) => <li key={question.id}>{question.text}</li>)}
-                </ol>
-                <a className={`${ui.button} ${ui.secondary}`} href="#questions">
-                  {questions.length === 1 ? "Open the question" : `See all ${questions.length} questions`} <ArrowRight aria-hidden strokeWidth={1.75} />
-                </a>
-              </>
-            )}
-          </Card>
-          <Card title="Deliverables checklist" count={checklist.length}>
-            {checklist.length === 0 ? (
-              <p className={styles.empty}>The checklist fills itself from “{SECTION_TITLE.deliver}” and “{SECTION_TITLE.features}”. Confirm a point or add a line there.</p>
-            ) : (
-              <>
-                <ul className={styles.checks}>{checklist.map((line) => <li key={line.id}>{line.text}</li>)}</ul>
-                <CopyButton label="Copy checklist" text={checklistAsText(brief)} />
-              </>
-            )}
-          </Card>
-          <p id="pdf-help" className={ui.help}>For a PDF, choose “Save as PDF” as the printer in the window that opens.</p>
+              </Card>
+            </div>
+          )}
+          {checklist.length > 0 && (
+            <details className={styles.leftOut}>
+              <summary>Deliverables checklist: {checklist.length}</summary>
+              <ul className={styles.checks}>{checklist.map((line) => <li key={line.id}>{line.text}</li>)}</ul>
+              <CopyButton label="Copy checklist" text={checklistAsText(brief)} />
+            </details>
+          )}
+          {(leftOut.length > 0 || review.droppedCount > 0) && (
+            <details className={styles.leftOut}>
+              <summary>Left out: {leftOut.length + review.droppedCount}</summary>
+              {leftOut.length > 0 && (
+                <>
+                  <p className={ui.help}>We were not sure that these belong to the project. Add one if it does.</p>
+                  <ul>
+                    {leftOut.map((point) => (
+                      <li key={point.id} className={styles.open}>
+                        <span>{`\u201c${point.quote}\u201d`}</span>
+                        <button type="button" className={`${ui.button} ${ui.quiet}`} aria-label={`Add to the brief: ${point.quote}`} onClick={() => {
+                          updateDraft((current) => confirmPoint(current, review, point.id));
+                          announce("Added to the brief");
+                        }}>Add to the brief</button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {review.droppedCount > 0 && (
+                <p className={ui.help}>
+                  {review.droppedCount === 1 ? "One point of the AI is" : `${review.droppedCount} points of the AI are`} not in the message, so {review.droppedCount === 1 ? "it is" : "they are"} not used.
+                </p>
+              )}
+            </details>
+          )}
         </div>
       </div>
     </main>

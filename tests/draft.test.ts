@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { answerDecision, briefAsText, buildBrief, checklistAsText, confirmPoint, DraftSchema, editLine, newDraft, questionsAsText, withWording } from "@/lib/draft";
+import { answerDecision, answerQuestion, briefAsText, buildBrief, checklistAsText, clearSpans, confirmPoint, DraftSchema, editLine, newDraft, questionsAsText, withWording } from "@/lib/draft";
 import { MAX_MESSAGE_LENGTH } from "@/lib/contract";
 import { maskPrivate } from "@/lib/rules/mask";
 import { buildReview } from "@/lib/rules/review";
@@ -24,6 +24,25 @@ it("puts only proven points in the brief and marks the rest", () => {
   expect(text).toContain("- A budget of $900");
   expect(text).not.toContain("2 weeks");
   expect(text).toContain("Deadline\n- To be confirmed");
+});
+
+it("marks the clear parts of the message once each, without the vague words inside them", () => {
+  const message = "I need a modern website with 5 pages. Not sure about colours.";
+  const point = { stance: "included", check: "agreed" } as const;
+  const marked = (draft: typeof start) =>
+    clearSpans(draft.message, buildReview(draft.message, draft.extraction, draft)).map(({ start: from, end }) => draft.message.slice(from, end));
+  const draft = newDraft(message, {
+    isProjectRequest: true, projectType: "website",
+    points: [
+      { ...point, topic: "deliverable", text: "a website", quote: "I need a modern website with 5 pages" },
+      { ...point, topic: "pages", text: "5 pages", quote: "with 5 pages" },
+    ],
+  }, null);
+  expect(marked(draft)).toEqual(["I need a", "website with 5 pages"]);
+  expect(marked({ ...draft, clearWords: ["modern"] })).toEqual(["I need a modern website with 5 pages"]);
+  // The message can end inside a clear part, and there can be nothing clear at all.
+  expect(marked(start)).toEqual(["5 pages", "Our budget is $900"]);
+  expect(marked({ ...draft, extraction: null })).toEqual([]);
 });
 
 it("never copies a quiet guess into the brief, checklist or questions", () => {
@@ -100,6 +119,33 @@ it("asks about a removed point instead of forgetting it", () => {
   const draft = editLine(start, "p0", "");
   expect(briefAsText(briefOf(draft))).toContain("Pages: To be confirmed");
   expect(buildReview(draft.message, draft.extraction, draft).questions.map(({ id }) => id)).toContain("pages");
+});
+
+it("writes each answer into the brief with its topic, and asks again when the answer is taken out", () => {
+  const first = newDraft("We need a modern, fast website. Maybe a newsletter. Several photos.", {
+    isProjectRequest: true, projectType: "website",
+    points: [{ topic: "feature", stance: "unknown", text: "a newsletter", quote: "Maybe a newsletter" }],
+  }, null);
+  const review = (draft: typeof first) => buildReview(draft.message, draft.extraction, draft);
+  const ids = (draft: typeof first) => review(draft).questions.map(({ id }) => id);
+  expect(ids(first)).toEqual(expect.arrayContaining(["accounts", "deadline", "p0", "words-look", "words-quality", "words-amount"]));
+  // Every question can be answered, and then nothing is left.
+  let draft = first;
+  for (const id of ids(first)) {
+    draft = answerQuestion(draft, review(draft), id, "no");
+    expect(ids(draft)).not.toContain(id);
+  }
+  expect(ids(draft)).toEqual([]);
+  const brief = briefAsText(briefOf(draft));
+  for (const line of ["- Visitor accounts: no", "Deadline\n- no", '- "Maybe a newsletter": no', '- Look ("modern"): no', '- Quality ("fast"): no', '- Amount ("several"): no']) expect(brief).toContain(line);
+  expect(brief).not.toContain("To be confirmed");
+  for (const line of briefOf(draft).flatMap(({ lines }) => lines)) draft = editLine(draft, line.id, "");
+  expect(ids(draft).toSorted()).toEqual(ids(first).toSorted());
+  expect(DraftSchema.parse(draft)).toEqual(draft);
+});
+
+it("refuses an answer to a question that is not open", () => {
+  expect(() => answerQuestion(start, buildReview(start.message, start.extraction, start), "p99", "yes")).toThrow("p99");
 });
 
 it("does not bring back half-deleted text when a removed point is confirmed again", () => {

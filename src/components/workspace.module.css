@@ -179,7 +179,7 @@
   }
 }
 
-/* The three labels, explained on the first screen. */
+/* How it works, on the first screen. */
 .labels {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -190,11 +190,6 @@
   border-top: 1px solid var(--ink);
   color: var(--ink-2);
 }
-.labels svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
-}
 .labels strong {
   display: flex;
   align-items: center;
@@ -203,85 +198,47 @@
   font-size: 1.125rem;
   letter-spacing: -0.015em;
 }
-.badge {
-  flex: none;
-  display: grid;
-}
-.badge svg {
-  width: 22px;
-  height: 22px;
-}
-
-.summary {
-  container-type: inline-size;
-  display: grid;
-  gap: 16px;
-}
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-block: 1px solid var(--ink);
-}
-.tile {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  padding: 14px 20px;
-  border: 0;
-  border-left: 1px solid var(--border-field);
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 150ms;
-}
-.tile[aria-pressed="true"] {
-  background: var(--mark);
-}
-.tileText {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-}
-.tileTitle {
-  font-weight: 600;
-}
-.tileHint {
-  color: var(--ink-3);
-  font-size: 0.875rem;
-}
-.tileCount {
-  font-size: 3.5rem;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.05em;
-  font-variant-numeric: tabular-nums;
-}
-.progress {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
-  color: var(--ink-2);
-  font-size: 0.9375rem;
-}
-.track {
-  flex: 1 1 160px;
-  height: 4px;
-  overflow: hidden;
-  background: var(--border);
-}
-.fill {
-  height: 100%;
-  background: var(--ink);
-  transform-origin: left;
-}
-
 .main {
   min-height: calc(100dvh - var(--header) - var(--edge));
   margin: 0 var(--edge) var(--edge);
   padding: 40px max(28px, (100% - var(--page)) / 2) 96px;
   background: var(--ground);
+}
+/* The title and one line that says what the screen is for. */
+.intro {
+  display: grid;
+  gap: 14px;
+}
+.intro > p {
+  max-width: 60ch;
+  font-size: 1.125rem;
+}
+/* Smaller than the name on the first screen, so the work starts high on the page. */
+.intro h1 {
+  font-size: min(clamp(2.25rem, 1.5rem + 2vw, 3.5rem), 13vw);
+}
+/* The questions fit a laptop screen without scrolling. */
+.main.work {
+  gap: 24px;
+  padding-block: 28px 40px;
+}
+.work .columns {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 28px;
+}
+.next {
+  margin-left: auto;
+}
+/* The label stands beside its list. Very large text moves the list to its own line. */
+.kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  width: min(100%, 20rem);
+}
+.kind select {
+  flex: 1 1 9rem;
 }
 .problem {
   min-height: 0;
@@ -318,68 +275,60 @@
   gap: var(--gap);
   align-items: start;
 }
-.columnsBrief {
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+.work .columnsBrief {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
 }
-/* On a wide screen: the message, what needs the user, and what is settled. */
-@media (width >= 1240px) {
-  .columnsReview {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 4fr);
-  }
-  .columnsReview.oneGroup {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 9fr);
-  }
-}
-/* On a large monitor, Unclear and Missing stand side by side. */
-@media (width >= 1800px) {
-  .columnsReview:not(.oneGroup) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-  }
-  .columnsReview:not(.oneGroup) > .stack:nth-child(2) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
-}
-/* With two columns, the message stays beside both groups. */
-@media (900px <= width < 1240px) {
-  .columnsReview > .sticky {
-    grid-row: 1 / span 2;
-  }
-  .columnsReview:not(.oneGroup) {
-    grid-template-rows: auto 1fr;
-  }
+.side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
 .sticky {
   position: sticky;
   top: calc(var(--header) + var(--gap));
 }
-/* A long checklist scrolls by itself, so its end and its copy button can always be reached. */
-.columnsBrief .sticky {
-  max-height: calc(100dvh - var(--header) - 2 * var(--gap));
-  overflow-y: auto;
-  /* Room for the focus ring, which scrolling would cut off. */
-  margin: -4px;
-  padding: 4px;
+/* The two filled boxes on the page: the text that was read, and what goes to the client. */
+.source,
+.ask {
+  min-width: 0;
+  padding: 12px 28px 24px;
+  border: 2px solid var(--ink);
+  background: var(--surface);
+}
+.source > section,
+.ask > section {
+  border-top: 0;
+}
+/* The lilac band holds the title and the copy button. It reaches the edges of the box. */
+.ask > section > :first-child {
+  flex-wrap: wrap;
+  margin: -12px -28px 14px;
+  padding: 12px 28px;
+  background: var(--mark);
+}
+.ask h2 {
+  flex: 1 1 14rem;
+}
+.ask h2 span {
+  color: var(--ink-2);
+}
+.sourceNote {
+  margin-bottom: 14px;
+  color: var(--ink-2);
 }
 .request {
-  max-height: calc(100dvh - var(--header) - 160px);
+  max-height: max(100dvh - var(--header) - 240px, 160px);
   overflow-y: auto;
   scrollbar-width: thin;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.request mark {
-  background: var(--mark);
+/* Green and underlined, so it does not depend on colour alone. Lilac stands for what goes to the client. */
+.source mark {
+  background: color-mix(in oklab, var(--ok) 20%, transparent);
   color: inherit;
-  box-shadow: 0 0 0 2px var(--mark);
-  scroll-margin: 100px 0;
-}
-.vague {
-  text-decoration: underline dotted var(--warn) 2px;
-  text-underline-offset: 4px;
-}
-.back {
-  display: none;
+  text-decoration: underline 2px var(--ok);
+  text-underline-offset: 3px;
 }
 
 .list {
@@ -397,8 +346,7 @@
 }
 .point {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  gap: 2px 12px;
+  gap: 2px;
   width: 100%;
   min-height: 44px;
   padding: 8px 10px;
@@ -411,128 +359,18 @@ button.point {
   cursor: pointer;
   transition: background-color 150ms;
 }
-.point[aria-pressed="true"] {
-  background: var(--mark);
-}
-.point > svg {
-  width: 20px;
-  height: 20px;
-  margin-top: 2px;
-}
-.point > :not(svg) {
-  grid-column: 2;
-}
 .title {
   font-weight: 500;
 }
-.quote,
 .reason {
   color: var(--ink-3);
   font-size: 0.875rem;
 }
-.point > .guess {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-  color: var(--ink-3);
-  font-size: 0.875rem;
-}
-.guess svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin-top: 3px;
-}
-.guess strong {
-  font-weight: 600;
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.chip {
-  display: flex;
-  max-width: 100%;
-  border: 1px solid var(--border-field);
-}
-.chip:has([aria-pressed="true"]) {
-  border-color: var(--ink);
-  background: var(--mark);
-}
-.chip button {
-  min-height: 40px;
-  padding: 0 4px 0 14px;
-  border: 0;
-  background: transparent;
-  font-size: 0.9375rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-.chip button + button {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  padding: 0;
-  color: var(--ink-3);
-}
-.chip svg {
-  width: 16px;
-  height: 16px;
-}
-.times {
-  color: var(--ink-3);
-  font-weight: 400;
-}
-.ok {
-  color: var(--ok);
-}
-.warn {
-  color: var(--warn);
-}
-.bad {
-  color: var(--bad);
-}
-.muted {
-  color: var(--ink-3);
-}
 .itemAction {
   margin-top: 2px;
 }
-.itemActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-}
-/* Rows with two actions, or an open answer box, use the line under the text. */
-.itemActions:has(button + button, form) {
-  grid-column: 1 / -1;
-  padding-left: 42px;
-}
-.itemActions:has(button + button) {
-  margin-top: -6px;
-}
-.tile:first-child {
-  border-left: 0;
-}
-.unfold,
-.asks + a {
-  width: 100%;
-}
-@media (width >= 640px) {
-  .unfold {
-    display: none;
-  }
-}
-.point.kept {
-  grid-template-columns: minmax(0, 1fr);
-}
-.point.kept > * {
-  grid-column: 1;
-}
 .sub {
-  margin: 24px 0 14px;
+  margin-top: 20px;
 }
 .empty {
   color: var(--ink-2);
@@ -543,54 +381,138 @@ button.point {
   color: var(--ink-2);
   max-width: 65ch;
 }
-.answer {
-  flex: 1 1 100%;
-  display: grid;
-  gap: 10px;
-  padding: 4px 10px 14px;
-}
 .select {
   width: auto;
   min-width: 0;
   max-width: 100%;
 }
+/* The open list looks like the rest of the page. Touch screens and browsers without this feature keep their own list. */
+@media (pointer: fine) {
+  @supports (appearance: base-select) {
+    .select,
+    .select::picker(select) {
+      appearance: base-select;
+    }
+    .select {
+      align-items: center;
+      cursor: pointer;
+    }
+    .select::picker(select) {
+      margin-top: 4px;
+      padding: 0;
+      border: 1px solid var(--ink);
+      border-radius: 0;
+      background: var(--ground);
+      color: var(--ink);
+    }
+    .select::picker-icon {
+      content: "";
+      width: 8px;
+      height: 8px;
+      margin: 0 4px 4px auto;
+      border: solid currentColor;
+      border-width: 0 1.75px 1.75px 0;
+      rotate: 45deg;
+    }
+    .select option {
+      min-height: 44px;
+      padding: 8px 14px;
+      cursor: pointer;
+    }
+    .select option::checkmark {
+      order: 1;
+      margin-left: auto;
+    }
+    .select option:is(:hover, :focus-visible) {
+      outline: 0;
+      background: var(--surface-hover);
+      box-shadow: inset 0 0 0 1px var(--ink);
+    }
+    .select option:checked {
+      font-weight: 600;
+    }
+    /* The list grows out of its field and closes faster than it opens. The rule for less motion in globals.css
+       does not reach these browser parts, so they only move for people who allow it. */
+    @media (prefers-reduced-motion: no-preference) {
+      .select::picker(select) {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.97);
+        transform-origin: top;
+        transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out), display 120ms, overlay 120ms;
+        transition-behavior: allow-discrete;
+      }
+      .select:open::picker(select) {
+        opacity: 1;
+        transform: none;
+        transition-duration: 200ms;
+      }
+      @starting-style {
+        .select:open::picker(select) {
+          opacity: 0;
+          transform: translateY(-8px) scale(0.97);
+        }
+      }
+      .select::picker-icon {
+        transition: rotate 200ms var(--ease-out), translate 200ms var(--ease-out);
+      }
+    }
+    .select:open::picker-icon {
+      rotate: 225deg;
+      translate: 0 4px;
+    }
+  }
+}
 
 /* The brief reads like a document: headings on the left, lines on the right. */
 .name {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 20px;
+  align-items: center;
 }
 .name input {
-  font-size: 1.125rem;
   font-weight: 600;
 }
 .section {
   display: grid;
-  grid-template-columns: 11.25rem minmax(0, 1fr);
-  gap: 4px 20px;
-  padding: 14px 0;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  gap: 0 20px;
+  padding: 4px 0;
   border-top: 1px solid var(--border);
+}
+/* Stands beside the heading, so it does not add a row to every part. */
+.addLine {
+  grid-area: 1 / 1;
+  place-self: start end;
+}
+.addForm {
+  grid-column: -2 / -1;
 }
 .section:last-child {
   padding-bottom: 0;
 }
 .section h3 {
-  padding-top: 11px;
+  grid-area: 1 / 1;
+  align-self: start;
+  padding: 11px 44px 0 0;
 }
 .line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 8px;
 }
-/* A quiet edge says that the line can be edited. It gets stronger under the mouse. */
+/* The brief reads as clean text. The edge of a line shows under the mouse and while it is edited. */
 .line textarea {
   min-height: 44px;
-  border-color: var(--border);
+  border-color: transparent;
   resize: none;
 }
-.line p {
-  padding: 4px 0 8px;
+.waiting {
+  padding: 10px 0;
+  color: var(--ink-3);
+}
+.leftOut summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
 }
 .open {
   display: flex;
@@ -602,21 +524,22 @@ button.point {
   color: var(--ink-2);
 }
 .open > span {
-  flex: 1;
-  min-width: 0;
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
-.open .answer {
-  padding-left: 0;
+/* The name of what is missing, and the box for it. */
+.missing {
+  display: grid;
+  align-items: center;
+  gap: 4px 16px;
+  overflow-wrap: anywhere;
 }
-.open > svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--ink-3);
+@container (width >= 24rem) {
+  .missing {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
 }
-.checks,
-.asks {
+.checks {
   display: grid;
   gap: 8px;
   margin-bottom: 18px;
@@ -627,67 +550,43 @@ button.point {
 .checks {
   list-style: disc;
 }
-.asks {
-  list-style: decimal;
-  font-size: 0.9375rem;
+.questions {
+  container-type: inline-size;
+  display: grid;
+  gap: 8px;
 }
-.settled {
+/* The answer stands beside its question, or under it when the box is narrow. */
+.question {
+  position: relative;
+  display: grid;
+  align-items: center;
+  padding-left: 32px;
+}
+@container (width >= 36rem) {
+  .question {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    column-gap: 16px;
+  }
+}
+/* The box for an answer. Its button shows only when there is something to save. */
+.answer {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
-.settled strong {
-  display: block;
-  font-weight: 600;
+.answer input {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 12px;
+  border: 1px solid var(--border-field);
 }
-.ring {
-  flex: none;
-  width: 72px;
-  height: 72px;
+.answer input:placeholder-shown + button {
+  display: none;
 }
-.ring circle {
-  fill: none;
-  stroke: var(--border);
-  stroke-width: 5;
-}
-.ring circle + circle {
-  stroke: var(--ink);
-  transform: rotate(-90deg);
-  transform-origin: center;
-}
-.ring text {
-  fill: var(--ink);
-  font-size: 0.9375rem;
-  font-weight: 700;
-  text-anchor: middle;
-  dominant-baseline: central;
-}
-/* The message as the client will read it. */
-.letter {
-  margin-bottom: 16px;
-  padding: 20px;
-  background: var(--surface);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.questions {
-  display: grid;
-  gap: 4px;
-}
-.question {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: start;
-  padding: 6px 0;
-}
-.question > * {
-  padding-top: 8px;
-}
-.question > button {
-  padding-top: 0;
-}
+/* Hangs in the space on the left, on the first line of the question. */
 .number {
+  position: absolute;
+  left: 0;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -761,21 +660,17 @@ button.point {
   .tabs a:hover {
     color: var(--ink);
   }
-  .tile:hover,
-  .chip button:hover {
-    background: var(--surface-hover);
-  }
   .line:hover textarea:not(:focus-visible) {
     border-color: var(--border-field);
   }
+  /* Touch screens have no mouse to show it with, so there it is always visible. */
+  .line:not(:hover, :focus-within) button {
+    opacity: 0;
+  }
 }
 @media (pointer: coarse), (width < 640px) {
-  .tabs a,
-  .chip button {
+  .tabs a {
     min-height: 44px;
-  }
-  .chip button + button {
-    width: 44px;
   }
 }
 @media (width < 900px) {
@@ -790,23 +685,15 @@ button.point {
   }
   .heroParts,
   .columns,
-  .columnsBrief {
+  .work .columns,
+  .work .columnsBrief {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sticky,
-  .columnsBrief .sticky {
+  .sticky {
     position: static;
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    overflow: visible;
   }
   .request {
     max-height: max(45dvh, 240px);
-  }
-  .back {
-    display: inline-flex;
-    margin-top: 16px;
   }
 }
 @media (width < 640px) {
@@ -826,7 +713,7 @@ button.point {
   .main {
     padding: 28px 16px 72px;
   }
-  /* Phones have room for the name and the box, and nothing else. The text above the box names the three labels. */
+  /* Phones have room for the name and the box, and nothing else. */
   .main.first {
     padding-block: 20px 16px;
   }
@@ -842,22 +729,28 @@ button.point {
   .wordmark span {
     display: block;
   }
-  .folded {
-    display: none;
-  }
   .section {
     grid-template-columns: minmax(0, 1fr);
   }
-  .section h3 {
-    padding-top: 0;
+  .main.work {
+    padding-block: 24px 48px;
+  }
+  .questions {
+    gap: 20px;
+  }
+  .source,
+  .ask {
+    padding: 4px 16px 16px;
+  }
+  .ask > section > :first-child {
+    margin: -4px -16px 16px;
+    padding: 14px 16px;
   }
   /* Buttons fill their row, so they do not end at three different places. */
-  .between > .row:has(button),
-  .progress > .row {
+  .between > .row:has(button) {
     width: 100%;
   }
-  .between > .row > button,
-  .progress > .row > *,
+  .between > .row > *,
   .dialog > .row > button {
     flex: 1 1 auto;
   }
@@ -874,7 +767,7 @@ button.point {
     overflow: hidden;
   }
 }
-/* A low window has room for the name and the box. The text above the box already names the three labels. */
+/* A low window has room for the name and the box. The text above the box says the same as the three steps. */
 @media (height < 780px) {
   .first .labels {
     display: none;
@@ -901,52 +794,6 @@ button.point {
   }
 }
 
-/* These follow the room a part really has, in rem, so they also work with large text. */
-@container (width < 46rem) {
-  .tileHint {
-    display: none;
-  }
-}
-@container (width < 40rem) {
-  .tile {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 12px;
-  }
-  .tileCount {
-    font-size: 2.75rem;
-  }
-  .tileTitle {
-    font-size: 0.9375rem;
-  }
-}
-@container (width < 20rem) {
-  .tile {
-    padding: 10px 8px;
-  }
-  .tileTitle {
-    font-size: 0.8125rem;
-  }
-}
-@container (width < 15rem) {
-  .tiles {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .tile {
-    flex-direction: row;
-    align-items: center;
-    padding: 10px 12px;
-  }
-}
-/* Too narrow for a word beside the text. Icons still fit. */
-@container (width < 17rem) {
-  .item > .itemActions:not(:has(> button > svg:only-child)) {
-    grid-column: 1 / -1;
-    margin-top: -6px;
-    padding-left: 42px;
-  }
-}
 @container (width < 23rem) {
   .tabs a {
     gap: 6px;

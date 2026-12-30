@@ -5,7 +5,7 @@ const AiSchema = z.discriminatedUnion("AI_MODE", [
   z.object({ AI_MODE: z.literal("off") }),
   z.object({
     AI_MODE: z.literal("on"),
-    ANTHROPIC_API_KEY: z.string().startsWith("sk-ant-"),
+    AI_API_KEY: z.string().startsWith("sk-ant-"),
   }),
 ]);
 
@@ -19,6 +19,6 @@ export function readConfig() {
   const result = ConfigSchema.safeParse(process.env);
   if (result.success) return result.data;
   throw new Error(
-    `Settings are missing or wrong: ${z.prettifyError(result.error)}\nSet AI_MODE to "on" or "off". With "on", also set ANTHROPIC_API_KEY. MONGODB_URI is optional. See .env.example.`,
+    `Settings are missing or wrong: ${z.prettifyError(result.error)}\nSet AI_MODE to "on" or "off". With "on", also set AI_API_KEY. MONGODB_URI is optional. See .env.example.`,
   );
 }

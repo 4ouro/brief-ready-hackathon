@@ -30,11 +30,8 @@ With the AI off, or when the AI skips a decision, code looks for words such as "
 ## 9. Confirmed lines keep the client's words beside them
 A real quote proves the client wrote it, not that we understood it. The brief shows the quote on screen.
 
-## 10. AI models, through the official Anthropic API
-Claude Haiku 5.5 for messages up to 2,500 characters. Claude Sonnet 5.6 for longer ones, and when Haiku's answer has a false quote, an unproven detail or a contradiction.
-The problem statement names Amazon Bedrock. The owner changed this to the official Anthropic API on 2026-12-29. It needs one key instead of an AWS sign-in, and the model names are the plain ones.
-**What it costs us:** the problem statement promised zero data retention. By default Anthropic deletes API messages within 30 days, and keeps them longer if they break its usage policy ([source](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)). Zero retention needs an agreement with Anthropic. Until then the page says 30 days.
-**Change if:** a client needs data kept in one region or inside AWS.
+## 10. Two AI models
+A fast model for messages up to 2,500 characters. A stronger one for longer messages, and when the fast one gives a false quote, an unproven detail or a contradiction. The AI service normally deletes messages within 30 days, and the page says so.
 
 ## 11. Rate limits are kept in memory for now
 10 reviews per 10 minutes and 60 a day for one IP address, and 500 a day overall, per server process. Without the 60, one script could use up the day for everyone. We run one process (decision 20), so the limit is exact, but a restart sets it back to zero. This is fine for testing and not enough for a public launch. The shared counter arrives with MongoDB. Listed in todo.md as a launch blocker.
@@ -57,11 +54,11 @@ There are no accounts, so whoever has the secret can open or delete the project.
 **Change if:** users want to keep editing one saved project from several devices.
 
 ## 17. AI and design files live in `doc/`, not in the root
-`.claude/CLAUDE.md` is one line that loads `doc/agents.md`. Next.js is told not to create `AGENTS.md` again, which also turns off its upgrade reminders. Tools that only read a root `AGENTS.md`, such as Codex, will not find the rules by themselves.
+Next.js is told not to create `AGENTS.md` again, which also turns off its upgrade reminders. Tools that only read a root `AGENTS.md`, such as Codex, will not find the rules by themselves.
 
 ## 18. A second AI checks every point before it is Confirmed (2026-12-29)
 A real quote does not prove the meaning. "We don't need a shop" holds the words "need a shop". Code catches the common cases, and a second model reads the rest.
-Always Sonnet, with its own instructions, and it only sees the points that passed the rules. It can lower a point and never raise one, so an attack must fool both models and the code.
+Always the stronger model, with its own instructions, and it only sees the points that passed the rules. It can lower a point and never raise one, so an attack must fool both models and the code.
 **What we measured** on 24 made-up messages with the real AI: wrongly confirmed went from 2 to 0 in each of five runs, missed points from 2 of 35 to 0 or 1. All 17 planted mistakes with real quotes were caught. A review takes about 2.7 seconds and costs about $0.001.
 **What it costs us:** some clear points become a question. That is the safe direction.
 Run it again with `npm run test:ai` after any change to the prompts or models.
@@ -69,8 +66,8 @@ Run it again with `npm run test:ai` after any change to the prompts or models.
 ## 19. A line removed from the brief goes back to Unclear
 It used to vanish from the brief and from the questions, while the review still said Confirmed. Removing a line now sets the same label as "Mark unclear", so there is one place that holds this fact.
 
-## 20. One Ubuntu server instead of AWS Amplify (2026-12-29)
-The pages and the API run together under PM2, behind Caddy, on a server that already runs another app. It is there for the demo and can be removed after it. The owner chose this over pages on Firebase with the API on a server. That split needs two builds, access rules between two addresses, and a replacement for the script protection that changes on every visit. Firebase Hosting can only forward calls to Google's own services.
+## 20. One server (2026-12-29)
+The pages and the API run together on one server.
 **What it costs us:** when the server is down, the whole site is down, and each release takes it offline for a moment (decision 22).
 **Change if:** the site must stay up during a release, or needs more than one server. The rate limit must be shared first.
 
@@ -100,9 +97,6 @@ In the client's own words, because the AI's words for an unclear point are not p
 
 ## 27. Long specifications give one point for each list
 A real post of 6,000 characters gave one point for each bullet and ran out of time. The first AI now groups lists. The rules and the second AI check the group like any other point.
-
-## 28. We stay on the Anthropic API
-Confirmed by the owner on 2026-12-30. The problem statement still promises Amazon Bedrock and no sharing with the model maker, so that text must change before submitting.
 
 ## 29. A new message does not delete the old review (2026-12-30)
 There was one draft, so "New message" meant deleting it, and "Keep it" only closed the window. Now the review goes on a list in this browser, shown on the first screen. Opening a saved link does the same with the open review. Nothing is dropped by itself when storage is full: the page says so.

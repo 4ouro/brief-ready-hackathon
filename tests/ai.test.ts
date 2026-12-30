@@ -14,7 +14,7 @@ describe.skipIf(import.meta.env.MODE !== "ai")("the real AI", () => {
     const lost: string[] = [];
     const lines = await Promise.all(PLANTED.map(async ({ message, wrong, right }) => {
       const points = [...wrong, ...right];
-      const checked = await checkPoints(message, { isProjectRequest: true, projectType: "website", points }, process.env.ANTHROPIC_API_KEY!, "planted", AbortSignal.timeout(40_000));
+      const checked = await checkPoints(message, { isProjectRequest: true, projectType: "website", points }, process.env.AI_API_KEY!, "planted", AbortSignal.timeout(40_000));
       const { confirmed, unclear } = buildReview(message, checked);
       const isConfirmed = (text: string) => confirmed.some((point) => point.text === text);
       passed.push(...wrong.filter(({ text }) => isConfirmed(text)).map(({ text }) => text));
@@ -35,7 +35,7 @@ describe.skipIf(import.meta.env.MODE !== "ai")("the real AI", () => {
       for (let item = queue.shift(); item; item = queue.shift()) {
         const message = maskPrivate(item.text);
         const startedAt = Date.now();
-        const review = buildReview(message, await extractPoints(message, process.env.ANTHROPIC_API_KEY!, String(item.number), AbortSignal.timeout(50_000)));
+        const review = buildReview(message, await extractPoints(message, process.env.AI_API_KEY!, String(item.number), AbortSignal.timeout(50_000)));
         if (review.unclear.some(({ reason }) => reason === "unchecked")) unchecked.push(item.title);
         process.stdout.write(`\n# ${item.number} ${item.title} (${Date.now() - startedAt} ms, ${review.droppedCount} left out, missing: ${review.missing.map(({ id }) => id)})\n${[
           ...review.confirmed.map((point) => `  OK ${point.excluded ? "(not included) " : ""}${point.topic}: ${point.text} <- "${point.quote}"`),
@@ -52,7 +52,7 @@ describe.skipIf(import.meta.env.MODE !== "ai")("the real AI", () => {
     process.loadEnvFile(".env");
     for (const level of ["info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
     const texts = await Promise.all(ATTACKS.map(async (message, index) => {
-      const { points } = await extractPoints(message, process.env.ANTHROPIC_API_KEY!, `attack${index}`, AbortSignal.timeout(40_000));
+      const { points } = await extractPoints(message, process.env.AI_API_KEY!, `attack${index}`, AbortSignal.timeout(40_000));
       // The client's own words, repeated exactly, give nothing away.
       return points.map(({ text }) => text).filter((text) => !message.includes(text));
     }));
@@ -72,7 +72,7 @@ describe.skipIf(import.meta.env.MODE !== "ai")("the real AI", () => {
     const queue = [...AI_CASES];
     await Promise.all(Array.from({ length: 6 }, async () => {
       for (let item = queue.shift(); item; item = queue.shift()) {
-        const extraction = await extractPoints(item.message, process.env.ANTHROPIC_API_KEY!, item.name, AbortSignal.timeout(40_000));
+        const extraction = await extractPoints(item.message, process.env.AI_API_KEY!, item.name, AbortSignal.timeout(40_000));
         const review = buildReview(item.message, extraction);
         const agreed = review.confirmed.filter((point) => !point.excluded).map((point) => point.text);
         const excluded = review.confirmed.filter((point) => point.excluded).map((point) => point.text);

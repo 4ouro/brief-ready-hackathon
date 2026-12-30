@@ -47,3 +47,6 @@ graphify-out/
 # playwright
 /test-results/
 /playwright-report/
+
+# settings of each computer
+/.claude/

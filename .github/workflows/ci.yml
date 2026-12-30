@@ -55,14 +55,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # The key can only run .github/deploy.sh on the server. HOST_KEY proves that we reached the right server.
+      # The key can only run .github/deploy.sh on the server. DEPLOY_TARGET is user@address. HOST_KEY proves that we reached the right server.
       - name: Deploy this commit
         env:
-          HOST: 34.131.203.109
-          HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINgBthunMrg41goD/NnsUvV+1o0fzwxd5fJFY3mnoVB4
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+          HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
         run: |
           umask 077
           echo "$DEPLOY_KEY" > key
-          echo "$HOST $HOST_KEY" > known_hosts
-          ssh -i key -o UserKnownHostsFile=known_hosts -o IdentitiesOnly=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 "aaditya@$HOST" "$GITHUB_SHA"
+          echo "${DEPLOY_TARGET#*@} $HOST_KEY" > known_hosts
+          ssh -i key -o UserKnownHostsFile=known_hosts -o IdentitiesOnly=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 "$DEPLOY_TARGET" "$GITHUB_SHA"

@@ -12,7 +12,7 @@ cp .env.example .env
 npm run dev
 ```
 
-It starts with the AI off. To use the AI, set `AI_MODE=on` and `ANTHROPIC_API_KEY` in `.env`. To save projects, set `MONGODB_URI`.
+It starts with the AI off. To use the AI, set `AI_MODE=on` and `AI_API_KEY` in `.env`. To save projects, set `MONGODB_URI`.
 
 ## Check it
 
@@ -41,8 +41,5 @@ Then set `TEST_MONGODB_URI=mongodb://127.0.0.1:27117` and run `npm test`.
 
 ## Use of AI
 
-The app uses Claude Haiku 5.5 and Claude Sonnet 5.6. Claude Code helped to write the code and tests.
+Two AI models read the messages, and code checks what they return. AI tools helped to write the code and tests.
 
-## Deploy
-
-One Ubuntu server with Caddy and PM2. Follow [doc/deploy.md](doc/deploy.md).

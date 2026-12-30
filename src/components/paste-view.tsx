@@ -105,7 +105,7 @@ export function PasteView({ aiOn, canSave, startText, onReview }: {
             </div>
             <p id="message-help" className={`${ui.help} ${styles.privacy}`}>
               {aiOn
-                ? `We hide email addresses, card numbers, most phone numbers and passwords first. Names and street addresses stay, so remove anything private. Then Claude, an AI model from Anthropic, reads it and normally deletes it within 30 days. Your draft stays in this browser. ${canSave ? "We store it only if you choose to save it." : "We do not store it."}`
+                ? `We hide email addresses, card numbers, most phone numbers and passwords first. Names and street addresses stay, so remove anything private. Then an AI service outside this site reads it and normally deletes it within 30 days. Your draft stays in this browser. ${canSave ? "We store it only if you choose to save it." : "We do not store it."}`
                 : `The AI is off, so the message stays in this browser${canSave ? " unless you choose to save it" : ""}. The basic check finds vague words and missing details, but it cannot confirm anything for you.`}
             </p>
           </form>

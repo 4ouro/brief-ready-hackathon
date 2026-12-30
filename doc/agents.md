@@ -4,14 +4,14 @@ These apply to every person and every AI tool working in this repo.
 
 ## Before you write any code
 
-1. **Read the global rules:** `~/.claude/CLAUDE.md` (on this machine `C:\Users\Aaditya\.claude\CLAUDE.md`). If it did not load by itself, open it now. It wins over habit, and this file wins over it where they disagree.
+1. **Read your own global rules file**, if you have one. It wins over habit, and this file wins over it where they disagree.
 2. **Read** [architecture.md](architecture.md), [decisions.md](decisions.md) and [todo.md](todo.md). Do not reopen a decision without a new fact.
 3. **Load the skills for the kind of work:**
 
 | Work | Skills, every time |
 | --- | --- |
 | Any code | `/production-review` (before calling a change finished) |
-| Backend, API, storage | `/backend-architect`, and `/claude-api` when touching the AI call |
+| Backend, API, storage | `/backend-architect` |
 | Frontend | `/impeccable`, `/emil-design-eng`, `/design-taste-frontend` (installed as `taste-skill`), `/ui-ux-pro-max`, `/modern-web-guidance` |
 
 4. **Next.js 16 differs from older versions.** Read the matching page in `node_modules/next/dist/docs/` before using a Next API. For example, middleware is now `src/proxy.ts`.

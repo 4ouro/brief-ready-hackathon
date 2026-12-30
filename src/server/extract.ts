@@ -86,7 +86,7 @@ function describe(error: unknown) {
     detail: message.slice(0, 300),
     cause: cause instanceof Error ? `${cause.name}: ${cause.message}`.slice(0, 300) : undefined,
     status: error instanceof APIError ? error.status : undefined,
-    anthropicRequestId: error instanceof APIError ? (error.requestID ?? undefined) : undefined,
+    aiRequestId: error instanceof APIError ? (error.requestID ?? undefined) : undefined,
   };
 }
 

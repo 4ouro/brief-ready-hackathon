@@ -13,6 +13,7 @@
 - Fixed: an answer typed in the brief left its "To be confirmed" standing. Each one is a box now, and the answer replaces it on the page, in the PDF and in the copied text.
 - The brief is two boxes: the brief as a clean page, and "Still to confirm" with a box for every missing answer. The checklist and "Left out" are folded. The client's words behind a line show when the mouse rests on it (decision 37).
 - Over the limit, the page says which limit it is, that people on the same connection share it, and how long to wait.
+- The setting for the AI key is now `AI_API_KEY`. Add it to `.env` before this version starts.
 - Fixed: "Ready to quote?" counted 8 decisions while 10 questions were open. It counts the questions now.
 - Fixed: the deadline line in the brief started with a bracket.
 
@@ -31,7 +32,7 @@
 - New Review screen: counts that filter, checklist progress, open items first, and the usual guess beside its missing item.
 - Motion, numbered steps, and a theme switch that grows from the corner.
 - Save with a private link, open it on another device, delete it. Save the brief as PDF.
-- Haiku can fit the words of the questions to the project. Code drops any wording that adds a fact.
+- The AI can fit the words of the questions to the project. Code drops any wording that adds a fact.
 - Several reviews in one browser: keep the open one, start a new message, open or delete old ones (decision 29).
 - Fixed: a removed vague word could not come back, and removing a brief line did not say where it went.
 - Fixed: "8 pages, not 5" could confirm 5. Two different budgets were both confirmed.
@@ -47,7 +48,7 @@
 - Browser tests have more time on slow machines, and GitHub names a failed one on the pull request.
 
 ## 2026-12-29
-- Hosting changed from AWS Amplify to one Ubuntu server that already runs another app (decision 20). Live on 2026-12-30, tested from outside on desktop and phone sizes. Steps are in `doc/deploy.md`.
+- Live on 2026-12-30, tested from outside on desktop and phone sizes.
 - A second AI checks every point before it is Confirmed (decision 18). Points it did not check are Unclear.
 - Code reads the words around a quote: "don't need", "Not needed:", "if budget allows", "Shop? No thanks".
 - Card numbers, passwords and hidden characters are removed before anything is sent.
@@ -56,8 +57,7 @@
 - Fixed: wrong settings now stop the server at startup. A reload during a review no longer saves a false connection error.
 - Fixed: a removed brief line was never asked about, "Use an example" replaced typed text, long links widened the page, and keyboard users lost their place.
 - Saved projects: `/api/projects` with service, repo and database layers. Off until `MONGODB_URI` is set. No screen uses it yet.
-- `AGENTS.md`, `CLAUDE.md`, `DESIGN.md` and `PRODUCT.md` left the root (decision 17).
+- `AGENTS.md`, `DESIGN.md` and `PRODUCT.md` left the root (decision 17).
 - Server code moved to `src/server/`, test settings to `tests/`, and the clickable mock to `doc/user-journey.html`.
 - Project created with docs, rules engine, review API and the paste, review, brief and questions screens.
 - Works with the AI off. The AI path is written and tested with a fake AI answer, not yet with a real API key.
-- Claude is called through the official Anthropic API, not Amazon Bedrock (decision 10).

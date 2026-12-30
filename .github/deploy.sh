@@ -24,7 +24,7 @@ main() {
   mkdir "$NEW"
   cp -a "$LIVE/.git" "$LIVE/.env" "$NEW/"
   git -C "$NEW" checkout -qf -B main "$commit"
-  [ -f "$NEW/.github/deploy.sh" ] || die "$commit is older than this script. Use the steps in doc/deploy.md"
+  [ -f "$NEW/.github/deploy.sh" ] || die "$commit is older than this script. Put it live by hand"
   cd "$NEW"
   npm ci --include=dev --no-audit --no-fund --loglevel=error
   nice -n 10 npm run build

@@ -8,7 +8,6 @@ Everything below is on the branch `review-screens-and-fixes`, together with the 
 
 ## What the owner decided
 
-- Stay on the Anthropic API, not Amazon Bedrock.
 - Make the PDF in the browser, not with S3.
 - The database in `.env` is for this project, and the save feature may use it. Tests use a throwaway one.
 - Building is allowed now.
@@ -23,7 +22,7 @@ Everything below is on the branch `review-screens-and-fixes`, together with the 
 | Several reviews in one browser: keep, reopen, delete | `kept-reviews.tsx`, `draft-store.ts` |
 | Save with a private link, open, delete | `saved.tsx`, `api/projects` |
 | Save as PDF through the print window | `print-sheet.tsx`, `print.module.css` |
-| Haiku fits the questions to the project | `api/questions`, `rewordQuestions` in `extract.ts` |
+| The AI fits the questions to the project | `api/questions`, `rewordQuestions` in `extract.ts` |
 | Shared checks for both AI routes | `src/server/ai-call.ts` |
 | Calls from the browser, was `request-review.ts` | `src/components/api.ts` |
 | Tests, package audit and secret scan on GitHub | `.github/workflows/ci.yml` |
@@ -77,7 +76,7 @@ The owner asked for fuller screens and correct results, and accepted three propo
 ## Next
 
 1. Review and merge the pull request. A merge into `main` goes live by itself when the GitHub variable `DEPLOY` is `on`.
-2. Correct the problem statement: it still promises Bedrock, no sharing with the model maker, and S3.
+2. Correct the problem statement: it must match what we built.
 3. Move the usage limits to MongoDB (decision 11).
-4. Set a spending limit in the Claude Console.
+4. Set a spending limit for the AI.
 5. Team: five interviews, user tests, and agreed answers for the test set.

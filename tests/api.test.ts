@@ -5,7 +5,7 @@ import { ReviewErrorSchema, ReviewSuccessSchema, RewordSuccessSchema, type Extra
 import { buildReview } from "@/lib/rules/review";
 import { aiLimitMessage, MAX_PER_ADDRESS_PER_DAY, MAX_PER_DAY, MAX_PER_WINDOW, takeReview, waitInWords } from "@/server/limit";
 
-/** A stand-in for api.anthropic.com. The real route and the real SDK talk to it over HTTP. */
+/** A stand-in for the AI service. The real route and the real SDK talk to it over HTTP. */
 type Call = { url: string; headers: IncomingHttpHeaders; body: Record<string, unknown> };
 const calls: Call[] = [];
 let answers: ((response: ServerResponse) => void)[] = [];
@@ -66,7 +66,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   vi.stubEnv("AI_MODE", "on");
-  vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+  vi.stubEnv("AI_API_KEY", "sk-ant-test");
   calls.length = 0;
   checks.length = 0;
   checker = verdicts((all) => all);
@@ -93,7 +93,7 @@ it("returns points the browser can read and turn into a review", async () => {
   expect(buildReview(MESSAGE, extraction).confirmed.map((point) => point.text)).toEqual(["a website"]);
 });
 
-it("sends Anthropic a request it accepts", async () => {
+it("sends the AI service a request it accepts", async () => {
   answers = [points({})];
   await post({ message: MESSAGE });
   const { url, body, headers } = calls[0]!;
@@ -259,8 +259,8 @@ it("says so when the AI is off", async () => {
 
 it("refuses to run with a missing setting", async () => {
   const { readConfig } = await import("@/server/config");
-  vi.stubEnv("ANTHROPIC_API_KEY", undefined);
-  expect(readConfig).toThrow(/ANTHROPIC_API_KEY/);
+  vi.stubEnv("AI_API_KEY", undefined);
+  expect(readConfig).toThrow(/AI_API_KEY/);
   vi.stubEnv("AI_MODE", "true");
   expect(readConfig).toThrow(/AI_MODE/);
 });

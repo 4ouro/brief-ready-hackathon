@@ -31,7 +31,7 @@ export async function acceptAiCall<T>(
     if (limit.reason === "daily_limit") log("warn", "daily_limit_reached", { forEveryone: limit.forEveryone });
     return refuse(429, limit.reason, aiLimitMessage(limit), { "Retry-After": String(limit.retryAfterSeconds) });
   }
-  return { input: parsed.data, apiKey: config.ANTHROPIC_API_KEY };
+  return { input: parsed.data, apiKey: config.AI_API_KEY };
 }
 
 /** The answer when the AI gave nothing usable. The cause was logged where the AI was called. */

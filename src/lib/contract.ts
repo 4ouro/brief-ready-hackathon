@@ -33,7 +33,7 @@ export type Stance = (typeof STANCES)[number];
 export const CHECKS = ["agreed", "adds", "open", "changed", "other"] as const;
 
 /**
- * What the first AI sends back. Anthropic enforces the names and types, but not lengths or counts,
+ * What the first AI sends back. The AI service enforces the names and types, but not lengths or counts,
  * so those are checked here when the answer arrives. An empty quote is allowed: the rules drop that one point.
  */
 export const AiAnswerSchema = z.object({

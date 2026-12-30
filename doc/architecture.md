@@ -3,14 +3,14 @@
 One Next.js app: the pages, the API route and the rules live together.
 
 ```
-Browser                                   Server (/api/review)              Anthropic API
+Browser                                   Server (/api/review)              AI service
 mask contacts and passwords
   POST { message }  ------------------->  check origin, size, shape, limits
-                                          Claude Haiku 5.5  ------------->  points with quotes
+                                          fast model  ------------------->  points with quotes
                                           run the rules on the answer
-                                          weak answer? Claude Sonnet 5.6 ->  points with quotes
+                                          weak answer? stronger model  -->  points with quotes
                                           points that passed the rules
-                                          Claude Sonnet 5.6 looks for errors  one verdict for each point
+                                          stronger model looks for errors     one verdict for each point
   { extraction }    <-------------------  the points and verdicts, no labels
 buildReview(message, extraction)
 review, brief, checklist, questions
@@ -35,7 +35,7 @@ A point without a verdict is Unclear. So a failed, slow or strange second answer
 | --- | --- |
 | `src/app/` | Pages, styles and the API routes, `api/review`, `api/questions` and `api/projects` |
 | `src/components/` | The screens, and everything else that runs only in the browser |
-| `src/server/` | Settings, logging, limits, the call to Claude, and saved projects. Lint stops the browser from importing it |
+| `src/server/` | Settings, logging, limits, the call to the AI, and saved projects. Lint stops the browser from importing it |
 | `src/lib/` | Code that both sides use |
 | `src/lib/rules/` | The product's rules as pure functions |
 | `src/lib/contract.ts` | The shapes that cross between browser, server and AI |
@@ -57,7 +57,7 @@ The Brief screen saves and deletes. The link is `/#open=<secret>`: browsers neve
 
 ## Rewording the questions
 
-`POST /api/questions` sends the message and the questions to Haiku. Code decides which questions exist. It keeps a new wording only when it is a question, is short, and adds no number, date, name or price (`addsDetail` in `src/lib/rules/verify.ts`). A wording belongs to the exact text it replaced, so a question that changes goes back to its own words.
+`POST /api/questions` sends the message and the questions to the fast model. Code decides which questions exist. It keeps a new wording only when it is a question, is short, and adds no number, date, name or price (`addsDetail` in `src/lib/rules/verify.ts`). A wording belongs to the exact text it replaced, so a question that changes goes back to its own words.
 
 ## PDF
 
@@ -91,7 +91,7 @@ Every call can also give 403 (another website), 429 (limit) and 503 (saving is o
 
 ## Time limits
 
-We give the whole review 50 seconds. Reading the message must end within 36 of them, with Haiku at most 12, so the second check always has time. The browser gives up after 55.
+We give the whole review 50 seconds. Reading the message must end within 36 of them, with the fast model at most 12, so the second check always has time. The browser gives up after 55.
 
 A database call fails after 5 seconds when no server answers, and after about 15 when the database stops answering halfway.
 
@@ -99,8 +99,8 @@ A database call fails after 5 seconds when no server answers, and after about 15
 
 | What fails | What happens |
 | --- | --- |
-| Haiku fails or its answer breaks the rules | Sonnet is asked once |
-| Sonnet also fails, Haiku's answer was readable | Haiku's answer is used. The rules still apply, so nothing unproven is confirmed |
+| The fast model fails or its answer breaks the rules | The stronger model is asked once |
+| The stronger model also fails, the first answer was readable | The first answer is used. The rules still apply, so nothing unproven is confirmed |
 | Both fail | 502 or 504, and the page switches to the basic check |
 | The second check fails or skips a point | The answer is 200. Those points are Unclear, and the page offers a new try |
 | A setting is missing or wrong | The server stops at startup |
